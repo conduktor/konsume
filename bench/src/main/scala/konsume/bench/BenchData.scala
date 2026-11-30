@@ -23,13 +23,15 @@ object BenchData:
         {"name": "age",     "type": "int"},
         {"name": "country", "type": "string"}
       ]}},
-      {"name": "items", "type": {"type": "array", "items": "int"}}
+      {"name": "items", "type": {"type": "array", "items": "int"}},
+      {"name": "score", "type": "double"}
     ]}""")
 
-  final case class Event(name: String, age: Int, country: String, items: Vector[Int])
+  final case class Event(name: String, age: Int, country: String, items: Vector[Int], score: Double)
 
   val events: Vector[Event] =
     val rnd       = Random(42)
+    val scores    = Random(7) // its own generator: the other fields are those of before it
     val countries = Vector("FR", "US", "DE", "ES")
     val names     = Vector("john", "jane", "joe", "alice", "bob", "josephine")
     Vector.fill(10_000)(
@@ -37,14 +39,16 @@ object BenchData:
         names(rnd.nextInt(names.size)),
         rnd.nextInt(80),
         countries(rnd.nextInt(countries.size)),
-        Vector.fill(rnd.nextInt(5))(rnd.nextInt(100))
+        Vector.fill(rnd.nextInt(5))(rnd.nextInt(100)),
+        scores.nextInt(100_000) / 100.0 // 0.00 to 999.99, like a price
       )
     )
 
   def json(e: Event): Json = Json.obj(
     "name"  -> Json.fromString(e.name),
     "user"  -> Json.obj("age" -> Json.fromInt(e.age), "country" -> Json.fromString(e.country)),
-    "items" -> Json.fromValues(e.items.map(Json.fromInt))
+    "items" -> Json.fromValues(e.items.map(Json.fromInt)),
+    "score" -> Json.fromDoubleOrNull(e.score)
   )
 
   def avro(e: Event): Array[Byte] =
@@ -56,6 +60,7 @@ object BenchData:
       .set("name", e.name)
       .set("user", user)
       .set("items", e.items.map(Integer.valueOf).asJava)
+      .set("score", e.score)
       .build()
     val out     = ByteArrayOutputStream()
     val encoder = EncoderFactory.get.binaryEncoder(out, null)

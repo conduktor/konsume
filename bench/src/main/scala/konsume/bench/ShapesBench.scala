@@ -28,6 +28,7 @@ class ShapesBench:
       "project",       // a string field
       "projectNum",    // a number field
       "projectObj",    // a nested record
+      "projectDouble", // a double field
       "filterProject", // select then a field
       "index",         // .items[0]
       "iterate"        // .items[] | select(...)
@@ -68,6 +69,7 @@ object ShapesBench:
     "project"       -> ".user.country",
     "projectNum"    -> ".user.age",
     "projectObj"    -> ".user",
+    "projectDouble" -> ".score",
     "filterProject" -> """select(.user.age > 30) | .name""",
     "index"         -> ".items[0]",
     "iterate"       -> ".items[] | select(. > 50)"
