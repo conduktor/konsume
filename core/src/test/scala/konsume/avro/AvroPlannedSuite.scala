@@ -247,19 +247,19 @@ class AvroPlannedSuite extends munit.FunSuite:
       if entries.isEmpty then long(0) else long(entries.size) ++ entries.flatMap((k, v) => raw(k) ++ v) ++ long(0)
     def k(s: String) = s.getBytes(UTF_8)
     def all(
-        f: Float = 1.5f, d: Double = 0.1, s: Array[Byte] = k("john"), m: Array[Byte] = map(k("a") -> str("x")),
+        f: Float = 1.5f, d: Double = 0.1, b: Array[Byte] = hex("00 FF 10"), s: Array[Byte] = k("john"), m: Array[Byte] = map(k("a") -> str("x")),
         mm: Array[Byte] = map(k("o") -> map(k("i") -> long(1))), u: Array[Byte] = long(0), e: Int = 1,
         xs: Array[Byte] = long(1) ++ long(7) ++ str("p") ++ long(0), l: Long = 42L, big: Array[Byte] = long(0)
     ) =
-      float(f) ++ double(d) ++ raw(s) ++ m ++ mm ++ u ++ long(e) ++ raw(hex("00 FF 10")) ++ hex("41 42 43") ++
+      float(f) ++ double(d) ++ raw(s) ++ m ++ mm ++ u ++ long(e) ++ raw(b) ++ hex("41 42 43") ++
         raw(BigInt(-12345).toByteArray) ++ xs ++ long(l) ++ big
     val bigMap = map((1 to 70).map(i => k(s"k$i") -> Array[Byte]((i % 2).toByte))*)
     val payloads = List(
       all(),
       all(f = Float.NaN, d = -0.0, s = k("\u0000\n\"\\\u007f\u0085\u00e9\u2028😀/"), m = map(), u = long(2) ++ str("é"), e = 0),
-      all(f = 1e10f, d = 1e22, s = hex("E9 41"), m = map(k("ok") -> str("v"), hex("FF") -> str("w")), u = long(3) ++ long(2) ++ long(0) ++ long(1) ++ long(-5) ++ long(0)),
-      all(f = Float.NegativeInfinity, d = Double.MinPositiveValue, m = map(k("a") -> str("1"), k("b") -> str("2"), k("a") -> str("3"))),
-      all(mm = map(k("o") -> map(k("i") -> long(1), k("i") -> long(2)), k("p") -> map(k("i") -> long(3))), big = bigMap),
+      all(f = 1e10f, d = 1e22, b = hex("FB"), s = hex("E9 41"), m = map(k("ok") -> str("v"), hex("FF") -> str("w")), u = long(3) ++ long(2) ++ long(0) ++ long(1) ++ long(-5) ++ long(0)),
+      all(f = Float.NegativeInfinity, d = Double.MinPositiveValue, b = hex("FB FF"), m = map(k("a") -> str("1"), k("b") -> str("2"), k("a") -> str("3"))),
+      all(mm = map(k("o") -> map(k("i") -> long(1), k("i") -> long(2)), k("p") -> map(k("i") -> long(3))), big = bigMap, b = Array.empty),
       // sized blocks in a map and in an array of records; a map of maps with the same inner keys
       all(m = { val body = raw(k("a")) ++ str("1") ++ raw(k("b")) ++ str("2"); long(-2) ++ long(body.length) ++ body ++ long(1) ++ raw(k("c")) ++ str("3") ++ long(0) },
         mm = map(k("o") -> map(k("i") -> long(1)), k("p") -> map(k("i") -> long(2))),

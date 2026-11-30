@@ -74,7 +74,8 @@ Built once per schema, as closures, like the reading plans; shared by the thread
 - int (read as an int, as the reference does), long, boolean, float, double: `JsonOut`;
 - enum: the symbols written in advance; an index out of range throws, the record is skipped;
 - string: `utf8String`, through circe when ill-formed;
-- bytes, fixed (base64, or a decimal): through circe, for that value only;
+- bytes, fixed: base64 written from the payload (`JsonOut.base64`, [later](#base64-later));
+  decimals through circe, for that value only;
 - a recursive schema: a reference filled once the record's writer is built.
 
 `Program.output` empties the buffer before writing: a write cut by a decoding error must leave
@@ -83,8 +84,8 @@ nothing for the next record.
 ## Why it gives the same result
 
 Each value is written as `noSpaces` writes the JSON view the reference builds (`AvroJson`): same
-numbers (same algorithms), same escapes, same replacements for ill-formed UTF-8, same base64 and
-decimals (through circe). A decoding error is raised where the reference raises one, while the
+numbers (same algorithms), same escapes, same replacements for ill-formed UTF-8, same base64 (the JDK's
+alphabet and padding) and decimals (through circe). A decoding error is raised where the reference raises one, while the
 program runs: the record emits nothing (see [walking arrays](walking-arrays.md)).
 
 **One difference, accepted:** the keys of a map. The reference takes the map from Apache's reader,
@@ -120,6 +121,26 @@ takes the last value, as the reference has it.
 
 108 bytes: the record emitted (~48) and its array (`{"age":30,"country":"FR"}`, 25 bytes and the
 array header), plus the output buffer of the batch growing.
+
+## Base64, later
+
+`bytes` and `fixed` first went through circe: the bytes copied, a base64 `String`, a `JString`,
+`noSpaces`, `getBytes`. Their JSON view is a base64 string, and nothing in the alphabet
+(`A-Z a-z 0-9 + /`, `=`) is escaped by circe: writing `"`, the base64 of the bytes, `"` gives the
+very same bytes.
+
+- `JsonOut.base64(src, off, len)` encodes by hand into the buffer: 3 bytes give 4 characters, the
+  last 1 or 2 bytes are padded with `==` or `=`, as `Base64.getEncoder`.
+- `AvroWriter`: `bytes` read their length (checked by `readLength`), `fixed` check that their size
+  is left; decimals still go through circe (`BigDecimal.toString`: scientific notation from some
+  scales on, values beyond a long; not worth rewriting).
+- Tests: `JsonOutSuite` against the JDK's `Base64`: every length from 0 to 9 (the three paddings),
+  the 256 byte values, 2 000 random arrays, read at an offset with bytes after. `AvroPlannedSuite`,
+  "values emitted whole": `b` also of 1 byte (`FB`: `+w==`), 2 bytes (`FB FF`: `+/8=`) and none.
+  Checked to fail with a wrong padding (the `JsonOut` test, "values emitted whole" and three random
+  schemas).
+- Measured with a 16-byte `id` added to the bench events (`projectBytes`, `.id`), on Avro: 2 228 µs,
+  495 B before, 741 µs, **109 B** after (the record and its 26 bytes of output).
 
 ## JSON
 
@@ -180,7 +201,7 @@ The time left is mostly reading and validating the payload.
 
 ## Limits
 
-- Avro: bytes, fixed and decimals go through circe (base64, `BigDecimal.toString`).
+- Avro: decimals go through circe (`BigDecimal.toString`).
 - JSON: strings with escapes go through circe, and slices with ill-formed UTF-8.
 - A value used several times is decoded once per record, but a value both emitted and used
   otherwise is written from its JSON view.

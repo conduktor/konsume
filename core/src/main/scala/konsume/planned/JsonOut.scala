@@ -167,6 +167,44 @@ final class JsonOut:
   /** A string, quoted and escaped as circe does. */
   def string(s: String): Unit = bytes(Json.fromString(s).noSpaces.getBytes(UTF_8))
 
+  /** `src[off, off + len)` in base64, quoted: what circe writes for the string
+    * `Base64.getEncoder.encodeToString` gives (standard alphabet, padded). Nothing in the alphabet
+    * is escaped by circe.
+    */
+  def base64(src: Array[Byte], off: Int, len: Int): Unit =
+    val k = 4 * ((len + 2) / 3) + 2
+    room(k)
+    buf(n) = '"'
+    var o   = n + 1
+    var i   = off
+    val end = off + len - len % 3
+    while i < end do // 3 bytes, 4 characters
+      val b = (src(i) & 0xff) << 16 | (src(i + 1) & 0xff) << 8 | (src(i + 2) & 0xff)
+      buf(o) = Base64(b >> 18)
+      buf(o + 1) = Base64((b >> 12) & 0x3f)
+      buf(o + 2) = Base64((b >> 6) & 0x3f)
+      buf(o + 3) = Base64(b & 0x3f)
+      i += 3
+      o += 4
+    len % 3 match // the last 1 or 2 bytes, padded with '='
+      case 1 =>
+        val b = src(i) & 0xff
+        buf(o) = Base64(b >> 2)
+        buf(o + 1) = Base64((b & 0x3) << 4)
+        buf(o + 2) = '='
+        buf(o + 3) = '='
+        o += 4
+      case 2 =>
+        val b = (src(i) & 0xff) << 8 | (src(i + 1) & 0xff)
+        buf(o) = Base64(b >> 10)
+        buf(o + 1) = Base64((b >> 4) & 0x3f)
+        buf(o + 2) = Base64((b & 0xf) << 2)
+        buf(o + 3) = '='
+        o += 4
+      case _ => ()
+    buf(o) = '"'
+    n = o + 1
+
   /** Any value, through its JSON view: for the few values written without a fast path. */
   def json(j: Json): Unit = bytes(j.noSpaces.getBytes(UTF_8))
 
@@ -195,5 +233,6 @@ object JsonOut:
   final val MaxKept = 1 << 20
 
   private val Hex     = "0123456789abcdef".getBytes(UTF_8)
+  private val Base64  = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".getBytes(UTF_8)
   private val Null    = "null".getBytes(UTF_8)
   private val LongMin = Long.MinValue.toString.getBytes(UTF_8)

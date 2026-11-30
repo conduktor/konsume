@@ -3,7 +3,7 @@ package konsume.avro
 import io.circe.Json
 import konsume.DecodeError
 import konsume.planned.JsonOut
-import org.apache.avro.Schema
+import org.apache.avro.{LogicalTypes, Schema}
 import org.apache.avro.Schema.Type.*
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -14,8 +14,9 @@ import scala.jdk.CollectionConverters.*
   * without building a `Json`. Built once per schema, as closures; shared by the threads (what a
   * write needs on its own lives in the `JsonOut`).
   *
-  * A few values go through their JSON view: `bytes` and `fixed` (base64, or a decimal number),
-  * strings that are not well-formed UTF-8 (decoded with U+FFFD replacements).
+  * A few values go through their JSON view: decimals (`bytes` or `fixed`, written by
+  * `BigDecimal.toString`), strings that are not well-formed UTF-8 (decoded with U+FFFD
+  * replacements).
   *
   * Maps differ from the reference, which takes them from Apache's reader in a `HashMap`: their
   * keys are written in the order of the payload (the reference's is the order of the hash
@@ -50,7 +51,14 @@ private[avro] object AvroWriter:
       case ENUM =>
         val symbols = schema.getEnumSymbols.asScala.map(s => bytesOf(Json.fromString(s).noSpaces)).toArray
         (cur, out) => out.bytes(symbols(cur.readInt()))
-      case BYTES | FIXED => (cur, out) => out.json(AvroRuntime.readJson(cur, schema)) // base64 or a decimal
+      case BYTES | FIXED if schema.getLogicalType.isInstanceOf[LogicalTypes.Decimal] =>
+        (cur, out) => out.json(AvroRuntime.readJson(cur, schema)) // BigDecimal.toString: not rewritten
+      case BYTES => (cur, out) => base64(cur, cur.readLength(), out)
+      case FIXED =>
+        val n = schema.getFixedSize
+        (cur, out) =>
+          if n > cur.bytes.length - cur.pos then throw DecodeError("truncated")
+          base64(cur, n, out)
       case UNION =>
         val branches = schema.getTypes.asScala.map(build(_, records)).toArray
         (cur, out) =>
@@ -100,6 +108,11 @@ private[avro] object AvroWriter:
   private def string(cur: AvroCursor, out: JsonOut): Unit =
     val n = cur.readLength()
     if !out.utf8String(cur.bytes, cur.pos, n) then out.string(String(cur.bytes, cur.pos, n, UTF_8))
+    cur.pos += n
+
+  /** `n` bytes at the cursor (checked against what is left by the caller), in base64. */
+  private def base64(cur: AvroCursor, n: Int, out: JsonOut): Unit =
+    out.base64(cur.bytes, cur.pos, n)
     cur.pos += n
 
   /** `{"key":value,...}`, the keys in the order of the payload. */

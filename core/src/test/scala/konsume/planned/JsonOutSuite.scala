@@ -39,6 +39,17 @@ class JsonOutSuite extends munit.FunSuite:
     val bytes = s.getBytes(UTF_8)
     same(assert(out.utf8String(Array[Byte](1, 2) ++ bytes ++ Array[Byte](3), 2, bytes.length)), Json.fromString(s))
 
+  test("base64: every length up to 3 times 3, every byte, random") {
+    val rnd = Random(3)
+    val all = Array.tabulate[Byte](256)(_.toByte)
+    val xs  = (0 to 9).map(n => Array.fill[Byte](n)(-1)) ++ (0 to 9).map(n => all.take(n)) ++
+      List(all, all.reverse) ++ List.fill(2000)(Array.fill[Byte](rnd.nextInt(40))(rnd.nextInt().toByte))
+    xs.foreach { bs =>
+      val src = Array[Byte](1, 2) ++ bs ++ Array[Byte](3) // at an offset, with bytes after
+      same(out.base64(src, 2, bs.length), Json.fromString(java.util.Base64.getEncoder.encodeToString(bs)))
+    }
+  }
+
   test("strings: every character to escape, and the others") {
     (0 to 0x2ff).foreach(c => string(s"a${c.toChar}b"))
     List("", "\"", "\\", "/", "€", "😀", "  ", "﻿", "\u0080\u009f ", "ab\u0000\u001f\u007fcd", "x" * 1000).foreach(string)
