@@ -264,7 +264,7 @@ class AvroPlannedSuite extends munit.FunSuite:
       all(m = { val body = raw(k("a")) ++ str("1") ++ raw(k("b")) ++ str("2"); long(-2) ++ long(body.length) ++ body ++ long(1) ++ raw(k("c")) ++ str("3") ++ long(0) },
         mm = map(k("o") -> map(k("i") -> long(1)), k("p") -> map(k("i") -> long(2))),
         xs = { val body = long(1) ++ str("p") ++ long(2) ++ str("q"); long(-2) ++ long(body.length) ++ body ++ long(0) }, l = Long.MinValue),
-      all(u = long(1) ++ long(-7), l = Long.MaxValue, d = Double.NaN)
+      all(u = long(1) ++ long(-7), l = Long.MaxValue, d = Double.NaN, f = 1.1f) // 1.1f: "1.100000023841858" as a double
     ).map(_ ++ long(5))
     // corrupted records, each seen by the programs that read that far (what is skipped is checked
     // for its structure only, nothing after the last value read is: see the README)
@@ -276,6 +276,8 @@ class AvroPlannedSuite extends munit.FunSuite:
       (corrupted.toList ++ payloads).zipWithIndex.map((v, i) => Record("t", 0, i.toLong, 0L, "k", Confluent.frame(1, v))).toVector
     // the very same bytes
     List(".r.u", ".r.xs", ".r.empty", ".r.b", ".r.x", ".r.dec", ".r.xs[]").foreach(check(schema, batch(truncated, badUnion), _))
+    // read before the corrupted parts: given the sound records only
+    List(".r.f", ".r.d").foreach(check(schema, batch(), _))
     check(schema, batch(truncated), ".r.mm.p")
     // the same JSON: the reference gives the keys of a map in hash order, the engine in the order
     // of the payload; a key written twice by the engine has the last value, as in the reference

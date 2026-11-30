@@ -32,12 +32,13 @@ the bytes `noSpaces` would write; anything else still goes through `Json`.
 |---|---|
 | `PStatic(j)` | `j.noSpaces`, computed once, cloned per record |
 | `PLong(s)` | the decimal digits, written by hand (`Ascii.long`), as `Long.toString` |
+| `PDouble(s, isFloat)` (Avro) | `JsonOut.float` or `JsonOut.double` into the frame's buffer ([later](#doubles-later)) |
 | `PBoolean(s)` | `true` / `false`, precomputed |
 | `PEnum(s, symbols)` | `"SYMBOL"` per symbol, precomputed |
 | `PString(off, len)` | `"` + the bytes + `"`, when every byte is printable ASCII other than `"` and `\` (`Ascii.plain`); else through `Json` |
 | `PNumber(slot, start, len)` (JSON) | the number as written in the payload |
 | `PChoice(s, branches)` | the branch chosen by slot `s` |
-| anything else (`PDouble`, `PText`, `PSlice`, `PJson`...) | through `Json` |
+| anything else (`PText`, `PSlice`, `PJson`...) | through `Json` |
 
 ## Why it gives the same bytes
 
@@ -74,4 +75,21 @@ the bytes `noSpaces` would write; anything else still goes through `Json`.
 
 - Only a path emitted as the whole output. `{name: .name}` (not supported by the parser yet) or a
   length emitted (`.items | length`) still go through `Json`.
-- Doubles (`PDouble`) go through `Json`: circe's formatting of doubles is not reproduced.
+
+## Doubles, later
+
+At first doubles went through `Json`: nothing wrote circe's formatting of doubles. `JsonOut`, added
+afterwards for [values written from their bytes](encoded-values.md), does (`Float.toString`,
+`Double.toString`, NaN and infinities `null`, checked against circe), but `PDouble` was not moved
+to it until later.
+
+- A float is kept in its slot as a double: it is written back as a float (`isFloat`), or `1.1f`
+  would be written `1.100000023841858` where the reference writes `1.1`.
+- The buffer is emptied first, as for values written from their bytes.
+- Tests: `AvroPlannedSuite`, "values emitted whole", `.r.f` and `.r.d` byte for byte (NaN,
+  infinities, `-0.0`, `1e22`, the smallest double, `1e10f`, `1.1f`), on the sound records only:
+  the corrupted ones are cut after these fields, which the engine does not read past. Checked to
+  fail when a float is written as a double.
+- Measured with a `score` double added to the bench events (`projectDouble`, `.score`), on Avro:
+  1 102 µs, 337 B before, 941 µs, **85 B** after. What is left is mostly `Double.toString` itself
+  (`.user.age`, a long: 227 µs). JSON numbers are copied as written, untouched.

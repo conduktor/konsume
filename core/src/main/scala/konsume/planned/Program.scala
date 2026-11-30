@@ -557,6 +557,11 @@ final class Program(penv: Map[Path, PVal], walks: Map[Path, Walk]):
         val ws = bs.map(output).toArray
         f => ws(f.int(s))(f)
       case PLong(s) => f => Ascii.long(f.nums(s))
+      case PDouble(s, isFloat) => // a float written as a float: `1.1`, not the `1.100000023841858` of its double
+        f =>
+          f.json.reset(0)
+          if isFloat then f.json.float(f.double(s).toFloat) else f.json.double(f.double(s))
+          f.json.result()
       case PBoolean(s) =>
         val (t, e) = ("true".getBytes(UTF_8), "false".getBytes(UTF_8))
         f => if f.nums(s) != 0 then t.clone() else e.clone()
