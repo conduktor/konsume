@@ -24,14 +24,16 @@ object BenchData:
         {"name": "country", "type": "string"}
       ]}},
       {"name": "items", "type": {"type": "array", "items": "int"}},
-      {"name": "score", "type": "double"}
+      {"name": "score", "type": "double"},
+      {"name": "id",    "type": "bytes"}
     ]}""")
 
-  final case class Event(name: String, age: Int, country: String, items: Vector[Int], score: Double)
+  final case class Event(name: String, age: Int, country: String, items: Vector[Int], score: Double, id: Array[Byte])
 
   val events: Vector[Event] =
     val rnd       = Random(42)
     val scores    = Random(7) // its own generator: the other fields are those of before it
+    val ids       = Random(8) // the same
     val countries = Vector("FR", "US", "DE", "ES")
     val names     = Vector("john", "jane", "joe", "alice", "bob", "josephine")
     Vector.fill(10_000)(
@@ -40,7 +42,8 @@ object BenchData:
         rnd.nextInt(80),
         countries(rnd.nextInt(countries.size)),
         Vector.fill(rnd.nextInt(5))(rnd.nextInt(100)),
-        scores.nextInt(100_000) / 100.0 // 0.00 to 999.99, like a price
+        scores.nextInt(100_000) / 100.0, // 0.00 to 999.99, like a price
+        Array.fill[Byte](16)(ids.nextInt().toByte) // like a binary UUID
       )
     )
 
@@ -48,7 +51,8 @@ object BenchData:
     "name"  -> Json.fromString(e.name),
     "user"  -> Json.obj("age" -> Json.fromInt(e.age), "country" -> Json.fromString(e.country)),
     "items" -> Json.fromValues(e.items.map(Json.fromInt)),
-    "score" -> Json.fromDoubleOrNull(e.score)
+    "score" -> Json.fromDoubleOrNull(e.score),
+    "id"    -> Json.fromString(java.util.Base64.getEncoder.encodeToString(e.id)) // the JSON view of bytes
   )
 
   def avro(e: Event): Array[Byte] =
@@ -61,6 +65,7 @@ object BenchData:
       .set("user", user)
       .set("items", e.items.map(Integer.valueOf).asJava)
       .set("score", e.score)
+      .set("id", java.nio.ByteBuffer.wrap(e.id))
       .build()
     val out     = ByteArrayOutputStream()
     val encoder = EncoderFactory.get.binaryEncoder(out, null)
