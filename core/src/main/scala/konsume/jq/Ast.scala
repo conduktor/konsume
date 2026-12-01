@@ -72,6 +72,7 @@ enum Jq:
   case Length
   case Keys
   case Has(key: Jq)
+  case Contains(b: Jq)
   case Test(regex: Jq)
   case StartsWith(prefix: Jq)
   case EndsWith(suffix: Jq)

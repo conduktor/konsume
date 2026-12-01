@@ -137,6 +137,7 @@ object Parser:
       case "length"     => Jq.Length
       case "keys"       => Jq.Keys
       case "has"        => Jq.Has(argument())
+      case "contains"   => Jq.Contains(argument())
       case "select"     => Jq.Select(argument())
       case "test"       => Jq.Test(argument())
       case "startswith" => Jq.StartsWith(argument())

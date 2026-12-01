@@ -65,7 +65,13 @@ object Corpus:
     // has
     "has(\"name\")", "has(\"missing\")", "select(has(\"age\"))", ".items | has(0)", ".items | has(2)", ".items | has(3)",
     ".items | has(-1)", ".items | has(1.5)", ".items | has(-0.5)", ".items | has(-1.5)", ".items | has(1e10)", ".items | has(\"a\")", "has(0)", ".name | has(\"a\")", ".missing | has(\"a\")",
-    "has(.name)", "select(has(\"user\") and (.user | has(\"age\")))", "has(.items[])", ".items | has(.[])", "has(null)"
+    "has(.name)", "select(has(\"user\") and (.user | has(\"age\")))", "has(.items[])", ".items | has(.[])", "has(null)",
+    // contains
+    ".name | contains(\"oh\")", ".name | contains(\"\")", "select(.name | contains(\"j\"))", ".items | contains([1])",
+    ".items | contains([[1]])", ".tags | contains([\"a\"])", "[.] | contains([.user])", "[.user] | contains([.user])",
+    "contains(.)", ".user | contains(.user)", ".age | contains(42)", ".age | contains(\"42\")", ".active | contains(true)",
+    ".active | contains(false)", ".missing | contains(null)", "contains([])", ".items | contains([.items[0]])",
+    ".name | contains(.country)", "[.name] | contains([.name])", "[.items] | contains([[3]])", ".items | contains([\"1\"])", "[.] | contains([.items])"
   )
 
   val inputs: List[Json] = List(

@@ -40,6 +40,7 @@ object Interpreter:
     case Jq.Length       => k(Runtime.length(input))
     case Jq.Keys         => k(Runtime.keys(input))
     case Jq.Has(key)     => eval(key, input, env)(x => k(Runtime.bool(Runtime.has(input, x))))
+    case Jq.Contains(b)  => eval(b, input, env)(x => k(Runtime.bool(Runtime.contains(input, x))))
     case Jq.Test(re)     => eval(re, input, env)(r => k(Runtime.bool(Runtime.test(input, Runtime.compileRegex(r)))))
     case Jq.StartsWith(p) => eval(p, input, env)(s => k(Runtime.bool(Runtime.startsWith(input, s))))
     case Jq.EndsWith(s)   => eval(s, input, env)(x => k(Runtime.bool(Runtime.endsWith(input, x))))

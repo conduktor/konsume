@@ -170,6 +170,29 @@ object Runtime:
         i >= 0 && i < a.get.size
       else throw JqError(s"Cannot check whether ${typeName(j)} has a ${typeName(k)} key")
 
+  /** jq's `contains`: `b` of the same kind as `a` (true and false being two kinds), an error
+    * otherwise; see [[containsIn]].
+    */
+  def contains(a: Json, b: Json): Boolean =
+    if rank(a) != rank(b) then
+      throw JqError(s"${typeName(a)} (${a.noSpaces}) and ${typeName(b)} (${b.noSpaces}) cannot have their containment checked")
+    containsIn(a, b)
+
+  /** A string contains a substring, an array the elements contained by one of its own, an object
+    * the keys of `b` with values contained by its own; other values are equal. Values of different
+    * kinds below the top: false.
+    */
+  private def containsIn(a: Json, b: Json): Boolean =
+    if rank(a) != rank(b) then false
+    else if a.isString then a.asString.get.contains(b.asString.get)
+    else if a.isArray then
+      val as = a.asArray.get
+      b.asArray.get.forall(y => as.exists(x => containsIn(x, y)))
+    else if a.isObject then
+      val ao = a.asObject.get
+      b.asObject.get.toIterable.forall((k, y) => ao(k).exists(x => containsIn(x, y)))
+    else compare(a, b) == 0
+
   def string(j: Json, function: String): String =
     val s = j.asString
     if s.isDefined then s.get
