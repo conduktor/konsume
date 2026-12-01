@@ -1,6 +1,6 @@
 package konsume.planned
 
-import konsume.jq.Jq
+import konsume.jq.{Jq, RecordField}
 
 /** What the shape of a program tells about its paths and outputs. */
 private[planned] object Syntax:
@@ -11,12 +11,18 @@ private[planned] object Syntax:
     */
   def pathOf(p: Jq, in: Option[Path], each: Path => Boolean): Option[Path] = p match
     case Jq.Identity    => in
+    case Jq.RecordValue(f) => Some(root(f))
     case Jq.Select(_)   => in
     case Jq.Field(t, n) => pathOf(t, in, each).map(_ :+ Step.Key(n))
     case Jq.Index(t, i) if i >= 0 => pathOf(t, in, each).map(_ :+ Step.At(i))
     case Jq.Iterate(t)  => pathOf(t, in, each).filter(each).map(_ :+ Step.Each)
     case Jq.Pipe(l, r)  => pathOf(r, pathOf(l, in, each), each)
     case _              => None
+
+  /** Where the paths of a field of the record start: the value at the root of the payload, the
+    * others at a step of their own, outside the payload.
+    */
+  def root(f: RecordField): Path = if f == RecordField.Value then Nil else List(Step.Of(f))
 
   /** The paths of the arrays `program` iterates at one place only. An array iterated at two
     * places (`.a[] > .a[]`) has its two walks nested: the inner one would overwrite the element
@@ -36,7 +42,7 @@ private[planned] object Syntax:
       case Jq.Test(x)          => iterated(x, in)
       case Jq.StartsWith(x)    => iterated(x, in)
       case Jq.EndsWith(x)      => iterated(x, in)
-      case Jq.Identity | Jq.Literal(_) | Jq.Empty | Jq.Not | Jq.Length => Nil
+      case Jq.Identity | Jq.Literal(_) | Jq.Empty | Jq.Not | Jq.Length | Jq.RecordValue(_) => Nil
     iterated(program, Some(Nil)).groupBy(identity).collect { case (a, uses) if uses.size == 1 => a }.toSet
 
   /** The path of `p` if it is only made of field accesses: then it can be looked up instead of
@@ -44,6 +50,7 @@ private[planned] object Syntax:
     */
   def staticPath(p: Jq, in: Option[Path]): Option[Path] = p match
     case Jq.Identity    => in
+    case Jq.RecordValue(f) => Some(root(f))
     case Jq.Field(t, n) => staticPath(t, in).map(_ :+ Step.Key(n))
     case Jq.Index(t, i) if i >= 0 => staticPath(t, in).map(_ :+ Step.At(i))
     case Jq.Pipe(l, r)  => staticPath(r, staticPath(l, in))
@@ -51,7 +58,7 @@ private[planned] object Syntax:
 
   def singleOutput(p: Jq): Boolean = p match
     case Jq.Iterate(_) | Jq.Select(_) | Jq.Empty                       => false
-    case Jq.Identity | Jq.Literal(_) | Jq.Not | Jq.Length              => true
+    case Jq.Identity | Jq.Literal(_) | Jq.Not | Jq.Length | Jq.RecordValue(_) => true
     case Jq.Field(t, _)                                                 => singleOutput(t)
     case Jq.Index(t, _)                                                 => singleOutput(t)
     case Jq.Pipe(l, r)                                                  => singleOutput(l) && singleOutput(r)

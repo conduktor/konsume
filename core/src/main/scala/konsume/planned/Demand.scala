@@ -1,20 +1,24 @@
 package konsume.planned
 
-import konsume.jq.Jq
+import konsume.jq.{Jq, RecordField}
 import konsume.planned.Syntax.{iteratedOnce, pathOf, staticPath}
 
 /** One step of a path: a field (`.user`), an element of an array (`[0]`), or each element of an
-  * array in turn (`[]`, while the array is walked).
+  * array in turn (`[]`, while the array is walked). A field of the record other than its value
+  * (`partition`) is the first step of the paths below it, never in the payload: see
+  * [[RecordFields]].
   */
 enum Step:
   case Key(name: String)
   case At(index: Int)
   case Each
+  case Of(field: RecordField)
 
   override def toString: String = this match
     case Key(name) => s".$name"
     case At(index) => s"[$index]"
     case Each      => "[]"
+    case Of(field) => field.builtin
 
 /** A path from the root of the record: `.items[0]` is `List(Key("items"), At(0))`. */
 type Path = List[Step]
@@ -42,6 +46,12 @@ final case class Demand(asValue: Boolean, length: Boolean, children: Map[Step, D
 object Demand:
   val empty = Demand(false, false, Map.empty)
 
+  /** The fields of the record other than its value the program uses (`partition`), and what it
+    * does with them.
+    */
+  def ofRecord(program: Jq): Map[RecordField, Demand] =
+    all(program).children.collect { case (Step.Of(field), d) => field -> d }
+
   /** What a program does with a path: uses its value, takes its length, or only reaches it
     * (`.a[]`: the array is walked, even if nothing is used in its elements).
     */
@@ -64,6 +74,10 @@ object Demand:
     * Emitting the record itself unchanged does not use it.
     */
   def of(program: Jq): Demand =
+    val d = all(program)
+    d.copy(children = d.children.filter((s, _) => !s.isInstanceOf[Step.Of]))
+
+  private def all(program: Jq): Demand =
     val each   = iteratedOnce(program)
     val output = pathOf(program, Some(Nil), each).filter(_.nonEmpty).map(value).toList
     fromUses(Uses(each)(program, Some(Nil)) ++ output)
@@ -75,7 +89,7 @@ object Demand:
     private def consume(p: Jq, in: Option[Path]): List[Use] = apply(p, in) ++ pathOf(p, in, each).map(value)
 
     def apply(p: Jq, in: Option[Path]): List[Use] = p match
-      case Jq.Identity | Jq.Literal(_) | Jq.Empty => Nil
+      case Jq.Identity | Jq.Literal(_) | Jq.Empty | Jq.RecordValue(_) => Nil
       case Jq.Length                              => in.map(Use(_, Kind.Length)).toList
       case Jq.Not                                 => in.map(value).toList
       case Jq.Field(t, _)                         => if staticPath(p, in).isDefined then Nil else consume(t, in)

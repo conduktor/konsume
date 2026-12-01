@@ -31,6 +31,22 @@ Each jq output gives one record (same metadata and key, value = the output): `se
 `>`, `>=`, `select`, `empty`, `length`, `test`, `startswith`, `endswith`, literals
 (numbers, strings, `true`, `false`, `null`).
 
+The fields of the record, as builtins without argument (not in jq): `value` (the record's value,
+wherever it is used: `.` is the value only at the start of the program), `topic`, `partition`,
+`offset`, `timestamp` (milliseconds), `size` (bytes of the value as consumed, a Confluent header
+included), `schema_id` (the writer schema of an Avro value, `null` for JSON). Paths go below them
+as below `.`:
+
+```jq
+select(partition == 3 and offset > 1000)
+.items[] | select(. > value.threshold)
+select(schema_id == 12) | .user
+```
+
+The planned engine reads them from the record into slots, only when the program uses them:
+`select(partition == 3)` reads nothing of an Avro payload; a JSON payload is still looked through
+for where it ends.
+
 Semantics follow jq 1.7 (type order, `null` propagation, errors, order of outputs for operators that
 yield several values); the tests check it against the `jq` binary when it is installed. If the program
 fails on a record, that record's remaining outputs are dropped. `test` uses `java.util.regex`, not Oniguruma.

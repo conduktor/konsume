@@ -32,7 +32,8 @@ class ShapesBench:
       "projectBytes",  // a bytes field (base64)
       "filterProject", // select then a field
       "index",         // .items[0]
-      "iterate"        // .items[] | select(...)
+      "iterate",       // .items[] | select(...)
+      "recordFields"   // fields of the record, not of the value
     )
   )
   var program: String = scala.compiletime.uninitialized
@@ -74,5 +75,6 @@ object ShapesBench:
     "projectBytes"  -> ".id",
     "filterProject" -> """select(.user.age > 30) | .name""",
     "index"         -> ".items[0]",
-    "iterate"       -> ".items[] | select(. > 50)"
+    "iterate"       -> ".items[] | select(. > 50)",
+    "recordFields"  -> "select(partition == 0 and offset >= 5000)"
   )

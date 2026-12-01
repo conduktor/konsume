@@ -3,7 +3,7 @@ package konsume
 import io.circe.Json
 import konsume.avro.{AvroDecoder, AvroPlanned, Confluent}
 import konsume.json.{JsonDecoder, JsonPlanned}
-import konsume.jq.{Interpreter, Jq, JqError, ParseError, Parser}
+import konsume.jq.{Interpreter, Jq, JqError, ParseError, Parser, RecordEnv}
 import org.apache.avro.Schema
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -65,11 +65,9 @@ object Pipeline:
           (config.valueFormat, config.engine) match
             case (PayloadFormat.Avro, Engine.Planned) => avroPlanned(program, schemas)
             case (PayloadFormat.Json, Engine.Planned) => jsonPlanned(program)
-            case (format, Engine.Interpreted) =>
-              val decoder: Decoder = format match
-                case PayloadFormat.Json => JsonDecoder
-                case PayloadFormat.Avro => AvroDecoder(schemas)
-              decodeThen(decoder, interpreted(program))
+            case (PayloadFormat.Json, Engine.Interpreted) => decodeThenRun(JsonDecoder, program, _ => Json.Null)
+            case (PayloadFormat.Avro, Engine.Interpreted) =>
+              decodeThenRun(AvroDecoder(schemas), program, b => Json.fromInt(Confluent.schemaId(b)))
         }
 
   /** Decodes each value to JSON, then runs `jq` on it. */
@@ -87,6 +85,23 @@ object Pipeline:
           jq(decoded :: Nil).foreach { o =>
             out += (if o eq decoded then r else o.copy(value = o.value.noSpaces.getBytes(UTF_8)))
           }
+      }
+      out
+
+  /** Decodes each value to JSON, then runs `program` on it, the record's fields given to the
+    * program from the record and its bytes (`size`, `schema_id`).
+    */
+  private def decodeThenRun[K](decoder: Decoder, program: Jq, schemaId: Array[Byte] => Json): Pipeline[K, Array[Byte], K, Array[Byte]] =
+    batch =>
+      val out = ArrayBuffer.empty[Record[K, Array[Byte]]]
+      batch.foreach { r =>
+        val decoded =
+          try decoder.decode(r.value)
+          catch case _: DecodeError => null
+        if decoded != null then
+          val env = RecordEnv(decoded, r.topic, r.partition, r.offset, r.timestamp, Json.fromInt(r.value.length), schemaId(r.value))
+          try Interpreter.eval(program, decoded, env)(v => out += (if v eq decoded then r else r.copy(value = v.noSpaces.getBytes(UTF_8))))
+          catch case _: JqError => () // the record is skipped, outputs already emitted are kept
       }
       out
 
@@ -117,7 +132,7 @@ object Pipeline:
             var f = bySchemaId.get(id)
             if f == null then
               val schema = schemas(id).getOrElse(throw DecodeError(s"unknown schema id $id"))
-              f = AvroPlanned.compile(program, schema)
+              f = AvroPlanned.compile(program, schema, id)
               bySchemaId.put(id, f)
             lastRun = f.local()
             lastId = id
@@ -127,10 +142,12 @@ object Pipeline:
       // AvroPlanned only knows Record[Any, _]: it copies keys, never looks at them.
       out.asInstanceOf[ArrayBuffer[Record[K, Array[Byte]]]]
 
+  /** Runs `program` on decoded values; their bytes are not known: `size` and `schema_id` are null. */
   def interpreted[K](program: Jq): Pipeline[K, Json, K, Json] = batch =>
     val out = ArrayBuffer.empty[Record[K, Json]]
     batch.foreach { record =>
-      try Interpreter.eval(program, record.value)(v => out += (if v eq record.value then record else record.copy(value = v)))
+      val env = RecordEnv(record.value, record.topic, record.partition, record.offset, record.timestamp, Json.Null, Json.Null)
+      try Interpreter.eval(program, record.value, env)(v => out += (if v eq record.value then record else record.copy(value = v)))
       catch case _: JqError => ()
     }
     out

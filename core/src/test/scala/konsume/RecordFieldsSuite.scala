@@ -1,0 +1,72 @@
+package konsume
+
+import io.circe.Json
+import konsume.avro.{AvroFixtures, Confluent}
+import org.apache.avro.generic.GenericData
+
+import java.nio.charset.StandardCharsets.UTF_8
+import scala.jdk.CollectionConverters.*
+
+/** The builtins giving the fields of the record (`value`, `topic`, `partition`, `offset`,
+  * `timestamp`, `size`, `schema_id`): the planned engine against the interpreter, on JSON and
+  * Avro values, records of several topics, partitions and offsets in one batch.
+  */
+class RecordFieldsSuite extends munit.FunSuite:
+
+  private val programs = List(
+    "partition", "offset", "timestamp", "topic", "size", "schema_id", "value", "value.min", "value.items",
+    "select(partition == 1)", "select(partition != 1 and offset >= 3)", "select(offset > 2) | .name",
+    """select(topic == "orders")""", """select(topic | startswith("ord"))""", """select(topic | test("^pay"))""",
+    "select(timestamp > 1700000000500)", "select(size > 40)", "select(size < 40) | size",
+    "select(schema_id == 7)", "select(schema_id == null)", "select(schema_id != null) | .name",
+    ".items[] | select(. > value.min)", ".items[] | select(. >= partition)", ".items[] | value.name",
+    ".items[] | offset", "select(value.min == .min)", "select(value == null)", "value | length",
+    "select(partition)", "select(topic == .name)", "select(offset == .min)", "partition.x", "topic[0]",
+    "select(.name == \"b\") | value", "value.items[1]", "select(value.items[0] > 2) | partition"
+  )
+
+  private val docs = List(
+    """{"name":"a","min":2,"items":[1,2,3]}""", """{"name":"b","min":0,"items":[]}""",
+    """{"name":"orders","min":5,"items":[5,6,7,8,9,10]}""", """{"name":"c","min":3,"items":[3,1,4,1,5]}"""
+  )
+
+  private def records(values: Seq[Array[Byte]]) =
+    val topics = Vector("orders", "payments", "orders")
+    values.zipWithIndex.map((v, i) => Record(topics(i % 3), i % 3, i.toLong, 1700000000000L + 100L * i, s"k$i", v)).toVector
+
+  private def check(format: PayloadFormat, batch: Vector[Record[String, Array[Byte]]], schemas: Int => Option[org.apache.avro.Schema]): Unit =
+    programs.foreach { program =>
+      def run(engine: Engine) = Pipeline
+        .forBytes[String](ConsumeConfig(Seq("t"), format, Some(program), engine), schemas)
+        .fold(e => fail(s"$program: $e"), identity)(batch)
+        .toVector
+        .map(r => (r.offset, r.topic, if batch.exists(_.value eq r.value) then "(original)" else String(r.value, UTF_8)))
+      assertEquals(run(Engine.Planned), run(Engine.Interpreted), s"$format: $program")
+    }
+
+  test("JSON values") {
+    check(PayloadFormat.Json, records(docs.map(_.getBytes(UTF_8)) ++ docs.map(_.getBytes(UTF_8))), _ => None)
+  }
+
+  test("Avro values, two writer schemas in a batch") {
+    val schema = AvroFixtures.schema("""
+      {"type": "record", "name": "R", "fields": [
+        {"name": "name", "type": "string"}, {"name": "min", "type": "long"},
+        {"name": "items", "type": {"type": "array", "items": "long"}}]}""")
+    def avro(id: Int, d: String) =
+      val j = io.circe.parser.parse(d).toOption.get
+      val r = GenericData.Record(schema)
+      r.put("name", j.hcursor.get[String]("name").toOption.get)
+      r.put("min", j.hcursor.get[Long]("min").toOption.get)
+      r.put("items", java.util.ArrayList(j.hcursor.get[List[Long]]("items").toOption.get.map(Long.box).asJava))
+      AvroFixtures.encode(id, r)
+    val batch = records(docs.map(avro(7, _)) ++ docs.map(avro(9, _)))
+    assertEquals(batch.map(r => Confluent.schemaId(r.value)).distinct, Vector(7, 9))
+    check(PayloadFormat.Avro, batch, Map(7 -> schema, 9 -> schema).get)
+  }
+
+  test("a value alone has no record fields") {
+    val program = konsume.jq.Parser.parse("partition").toOption.get
+    intercept[konsume.jq.JqError](konsume.jq.Interpreter.all(program, Json.Null))
+    assertEquals(konsume.jq.Interpreter.all(konsume.jq.Parser.parse("value.a").toOption.get, Json.obj("a" -> Json.True)), Vector(Json.True))
+  }

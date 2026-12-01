@@ -1,5 +1,6 @@
 package konsume.planned
 
+import io.circe.Json
 import konsume.{DecodeError, Record}
 import konsume.jq.{Jq, JqError}
 
@@ -28,13 +29,45 @@ object Planned:
   /** The engine for one program: `read` fills the slots of a frame from the record's bytes,
     * then the program runs on them. One frame per thread, reused from record to record: running
     * allocates nothing of its own.
+    *
+    * @param slots
+    *   the number of slots the reader uses; the fields of the record the program uses
+    *   (`partition`...) get the next ones, see [[RecordFields]]
+    * @param schemaId
+    *   the value of `schema_id` for this program
+    * @param newFrame
+    *   a frame with this number of slots and of registers
     */
-  def build[F <: Frame](program: Jq, penv: Map[Path, PVal], walks: Map[Path, Walk], newFrame: Int => F)(read: F => Unit): Fn =
-    val p    = Program(penv, walks)
-    val run  = p.node(program, Some(Nil), p.emit)
-    val regs = p.registers
-    val runs = ThreadLocal.withInitial[Run](() => runner(newFrame(regs), read, run))
+  def build[F <: Frame](program: Jq, penv: Map[Path, PVal], walks: Map[Path, Walk], slots: Int, schemaId: Json,
+      newFrame: (Int, Int) => F)(read: F => Unit): Fn =
+    val fields = RecordFields.plan(Demand.ofRecord(program), slots, schemaId)
+    val p      = Program(penv ++ fields.penv, walks)
+    val run    = p.node(program, Some(Nil), p.emit)
+    val regs   = p.registers
+    val n      = slots + fields.slots
+    // no field of the record used: nothing to fill, not even a call (measured: a call more, or a
+    // closure around `read`, changes what the JIT inlines, up to +10 to 50 %)
+    val fill   = if fields.slots == 0 then null else fields.fill
+    val runs   = ThreadLocal.withInitial[Run](() => runner(newFrame(n, regs), read, fill, run))
     () => runs.get()
+
+  private def runner[F <: Frame](f: F, read: F => Unit, fill: Frame => Unit, run: Sink): Run = // fill: null when no field is used
+    if fill == null then runner(f, read, run) else runnerFilling(f, read, fill, run)
+
+  private def runnerFilling[F <: Frame](f: F, read: F => Unit, fill: Frame => Unit, run: Sink): Run =
+    (record, out) =>
+      val mark = out.size
+      f.begin(record, out)
+      try
+        read(f)
+        fill(f) // after the reader, which may reset the slots
+        run(f, Root)
+      catch
+        case _: JqError => ()
+        case e @ (_: DecodeError | _: IndexOutOfBoundsException) =>
+          out.dropRightInPlace(out.size - mark)
+          throw e
+      finally f.clear()
 
   private def runner[F <: Frame](f: F, read: F => Unit, run: Sink): Run =
     (record, out) =>

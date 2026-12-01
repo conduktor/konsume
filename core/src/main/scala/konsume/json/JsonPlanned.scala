@@ -33,7 +33,7 @@ object JsonPlanned:
     val root = node(demand, slot)
     val penv = values(root, Nil)
     val n    = slots
-    Planned.build(program, penv, walks(root, Nil), regs => JsonFrame(n, regs)) { f =>
+    Planned.build(program, penv, walks(root, Nil), n, Json.Null, (slots, regs) => JsonFrame(slots, regs)) { f =>
       java.util.Arrays.fill(f.nums, 0L) // every kind is Null: a key not found is null
       if demand == Demand.empty then f.cur.skipValue() // nothing to read: only where it ends
       else readValue(root, f.cur, f)

@@ -20,6 +20,14 @@ class ParserSuite extends munit.FunSuite:
     ok(".a.[]", Iterate(Field(Identity, "a")))
   }
 
+  test("fields of the record: builtins, paths below them") {
+    RecordField.values.foreach(f => ok(f.builtin, RecordValue(f)))
+    ok("value.user.age", Field(Field(RecordValue(RecordField.Value), "user"), "age"))
+    ok("partition == 3", Compare(CmpOp.Eq, RecordValue(RecordField.Partition), Literal(Json.fromLong(3))))
+    ok(".a[] | value[0]", Pipe(Iterate(Field(Identity, "a")), Index(RecordValue(RecordField.Value), 0)))
+    assert(Parser.parse("schemaId").isLeft)
+  }
+
   test("literals") {
     ok("42", Literal(Json.fromLong(42)))
     ok("-1.5", Literal(Json.fromDoubleOrNull(-1.5)))

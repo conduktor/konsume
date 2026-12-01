@@ -27,14 +27,15 @@ import scala.collection.mutable.ArrayBuffer
   */
 object AvroPlanned:
 
-  def compile(program: Jq, schema: Schema): Planned.Fn =
+  /** The program for the values written with `schema`, of registry id `schemaId`. */
+  def compile(program: Jq, schema: Schema, schemaId: Int): Planned.Fn =
     val schemas      = ArrayBuffer.empty[Schema]
     val planner      = Planner(schemas)
     val (plan, penv) = planner.value(schema, Nil, Demand.of(program), needEnd = false)
     val read         = steps(plan, schemas.toVector)
     val walks        = planner.walks.map(w => w.path -> ArrayWalk(w.pos, steps(w.read, schemas.toVector), Undecoded(w.path :+ PathStep.Each))).toMap
     val slots        = planner.slots.size
-    Planned.build(program, penv, walks, regs => AvroFrame(slots, regs))(f => read(f.cur, f))
+    Planned.build(program, penv, walks, slots, Json.fromInt(schemaId), (n, regs) => AvroFrame(n, regs))(f => read(f.cur, f))
 
   /** A frame with its Avro cursors, reused too: `cur` reads the record, `aux` the values left in
     * the payload, decoded while the program runs (it may be walking an array with `cur`).

@@ -15,6 +15,7 @@ final case class ParseError(message: String, position: Int)
   * postfix := primary suffix*
   * suffix  := '.' name | '[' ']' | '[' int ']' | '[' string ']' | '.' '[' ... ']'
   * primary := '.' name? | '.' '[' ... ']' | literal | '(' pipe ')' | builtin
+  * builtin := ... | 'value' | 'topic' | 'partition' | 'offset' | 'timestamp' | 'size' | 'schema_id'
   * }}}
   */
 object Parser:
@@ -131,7 +132,10 @@ object Parser:
       case "test"       => Jq.Test(argument())
       case "startswith" => Jq.StartsWith(argument())
       case "endswith"   => Jq.EndsWith(argument())
-      case other        => fail(s"unknown function '$other'")
+      case other =>
+        RecordField.byBuiltin.get(other) match
+          case Some(field) => Jq.RecordValue(field)
+          case None        => fail(s"unknown function '$other'")
 
     private def argument(): Jq =
       expect(LParen)

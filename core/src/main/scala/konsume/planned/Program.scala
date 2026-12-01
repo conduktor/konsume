@@ -83,6 +83,9 @@ final class Program(penv: Map[Path, PVal], walks: Map[Path, Walk]):
   private def generic(p: Jq, in: Option[Path], k: Sink): Sink = p match
     case Jq.Identity   => emitting(in, k)
     case Jq.Literal(j) => (f, _) => k(f, j)
+    // the value of the record, wherever it is used: the root of the payload
+    case Jq.RecordValue(konsume.jq.RecordField.Value) => (f, _) => k(f, Root)
+    case Jq.RecordValue(_)                            => atPath(staticPath(p, in).get, k)
     case Jq.Empty      => (_, _) => ()
     case Jq.Not        => (f, v) => k(f, Runtime.bool(!Runtime.truthy(json(v, f))))
     case Jq.Length =>
@@ -425,7 +428,7 @@ final class Program(penv: Map[Path, PVal], walks: Map[Path, Walk]):
     case PField(parent, Step.At(i)) =>
       val m = materialize(parent)
       f => Runtime.index(m(f), i)
-    case PField(_, Step.Each) => throw IllegalStateException("internal error: an element being walked is not a field")
+    case PField(_, Step.Each | Step.Of(_)) => throw IllegalStateException(s"internal error: ${v} is not a field")
     case PNumber(_, start, len) => f => JsonCursor.parse(f.bytes, f.int(start), f.int(len))
     case PText(start, len)      => f => Json.fromString(JsonCursor.unescape(f.bytes, f.int(start), f.int(len)))
     case PSlice(start, len, _)  => f => JsonCursor.parse(f.bytes, f.int(start), f.int(len))

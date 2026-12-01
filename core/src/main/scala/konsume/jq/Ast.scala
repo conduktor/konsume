@@ -27,6 +27,24 @@ enum CmpOp(val symbol: String):
     case Gte => Lte
     case op  => op
 
+/** A field of the record a program runs on, given by a builtin without argument (`partition`):
+  * the same wherever it is used in the program. `value` is the record's value, `.` only at the
+  * start of the program.
+  */
+enum RecordField(val builtin: String):
+  case Value     extends RecordField("value")
+  case Topic     extends RecordField("topic")
+  case Partition extends RecordField("partition")
+  case Offset    extends RecordField("offset")
+  case Timestamp extends RecordField("timestamp")
+  /** the number of bytes of the value, as consumed (a Confluent header included) */
+  case Size      extends RecordField("size")
+  /** the id of the writer schema of an Avro value, null for a JSON value */
+  case SchemaId  extends RecordField("schema_id")
+
+object RecordField:
+  val byBuiltin: Map[String, RecordField] = values.map(f => f.builtin -> f).toMap
+
 /** The supported subset of jq. Every node is a filter: input => 0..n outputs. */
 enum Jq:
   case Identity
@@ -45,3 +63,4 @@ enum Jq:
   case Test(regex: Jq)
   case StartsWith(prefix: Jq)
   case EndsWith(suffix: Jq)
+  case RecordValue(field: RecordField)
