@@ -203,6 +203,22 @@ class JsonPlannedSuite extends munit.FunSuite:
     programs.foreach(checkLenient(_, invalid ++ tricky))
   }
 
+  test("strings skipped 8 bytes at a time: escapes at every offset, before and after the value read") {
+    val rnd   = Random(5)
+    val parts = Vector("a", "é", "😀", "\\\"", "\\\\", "\\n", "\\u0041", " ", "}", "]", ",")
+    def content(n: Int) = Vector.fill(n)(parts(rnd.nextInt(parts.size))).mkString
+    // every length up to 40, a quote or a backslash escaped at every offset; the string skipped
+    // before the value read, after it (then at the very end of the payload), and in an array
+    val docs = (0 to 40).flatMap { n =>
+      val c = content(n)
+      List(s"""{"s":"$c","a":$n}""", s"""{"a":$n,"s":"$c"}""", s"""{"a":$n,"xs":["$c","$c"]}""") ++
+        (0 to n).flatMap(k => List("a" * k + "\\\"" + "a" * (n - k), "a" * k + "\\\\" + "a" * (n - k)))
+          .map(c => s"""{"s":"$c","a":$n}""")
+    }
+    assert(docs.forall(d => parse(d).isRight))
+    List(".a", "select(.a > 20) | .a", ".").foreach(check(_, records(docs)))
+  }
+
   test("malformed JSON: rejected where it is read, passed where it is skipped") {
     def emitted(program: String, doc: String): Boolean =
       val batch = records(List(doc))

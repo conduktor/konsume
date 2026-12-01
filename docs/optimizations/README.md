@@ -73,7 +73,8 @@ Every program is at its floor.
 - **Same result as the reference, always.** Each fast path covers the cases where it gives the
   very same result as the JSON view, and falls back to it for anything else (escapes, ill-formed
   UTF-8, a type with no fast path). The tests compare every program with the interpreter, and
-  re-encoded outputs byte for byte.
+  re-encoded outputs byte for byte. One exception, chosen: JSON malformed only in a part the
+  program skips is accepted, where the interpreter rejects it ([other JSON parsers](json-parsers.md)).
 - **Check the test can fail.** Each new test was run once against a deliberately broken
   implementation, to make sure it catches the bug it is meant to catch.
 - **Measure the allocation, then profile.** When an allocation stayed where none was expected,

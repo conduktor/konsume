@@ -90,3 +90,43 @@ control, their code untouched:
   and 1.65 times on large ones, now 1.28 and 1.26; it is now level with the lenient variant of the
   bench, and allocates 103 B instead of 328 B per large payload (the lenient variant too: those
   come from the bench).
+
+## Done: strings skipped 8 bytes at a time
+
+A profile of both on the large payloads (`bench/profile.sh parsers jsonCursor large`, and
+`jsoniterScala`): skipping is most of the time for both, `JsonCursor.skipValue` 82 %, jsoniter-scala's
+`skip` 77 %, of which 65 % in `skipString` alone; reading keys and the strings used is 3 to 5 %.
+Most bytes of a payload are in strings the program does not read. jsoniter-scala reads the strings
+it uses 4 bytes at a time (SWAR), but skips strings byte by byte (`JsonReader.skipString`, two
+comparisons per byte, in a small function of its own).
+
+`JsonCursor.skipString`: 8 bytes at a time. The bytes are read as a long (`VarHandle` on the
+byte array, little endian: the first byte in the lowest bits); xored with `0x2222...`, a `"`
+becomes a zero byte, and with `0x5c5c...` a `\`; `(x - 0x0101...) & ~x & 0x8080...` sets the
+high bit of the first zero byte (bytes after it may be set too, so only the lowest set bit is
+used: `numberOfTrailingZeros`). No quote nor backslash: 8 bytes further; a quote: the end; a
+backslash: 2 bytes further, then on 8 at a time. The last bytes of the payload, fewer than 8, one
+by one.
+
+The `VarHandle` call must be typed: `Longs.get(bs, i).asInstanceOf[Long]` compiles to a call
+returning `Object` (a boxed `Long` per read); `val w: Long = Longs.get(bs, i)` to one returning
+`long` (`([BI)J`, checked with `javap`).
+
+Tests: a `\"` or a `\\` at every offset of strings of 0 to 40 characters, skipped before the
+value read, after it (so at the very end of the payload), and in an array. Checked to fail when a
+backslash skips one byte instead of two.
+
+Measured, on a calm machine this time (the Avro control within -6 to +8 %, about +2 %):
+
+- `bench/parsers.sh`, `20261201-1137-8145aaf-dirty`: `JsonCursor` from 1 186 to 1 006 µs on small
+  payloads, from 15 017 to 9 135 µs on large ones (-39 %). Against jsoniter-scala in the same run:
+  1.04 times its time on small payloads (their strings are mostly shorter than 8 bytes), 0.86 on
+  large ones: now 14 % faster. The lenient variant of the bench, byte by byte, stays at 12 613 µs.
+- `bench/compare.sh`, `20261201-0907-8dc01ea-dirty` (before values were skipped without
+  validation) → `20261201-1130-8145aaf-dirty`: every JSON program 17 to 25 % faster for the two
+  changes together (`.items[0]` 1 627 → 1 221 µs, `select(.name | startswith("jo"))` 1 687 →
+  1 261 µs), `projectDouble` 11 % (most of its time is formatting the double). Allocations
+  unchanged.
+
+Simplifying the loop outside strings, as jsoniter-scala's `skipObject` does (looking only for
+`"`, `{`, `}`), was planned next; not done, `JsonCursor` being ahead already where the bytes are.

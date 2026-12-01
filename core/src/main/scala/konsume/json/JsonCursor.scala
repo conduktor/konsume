@@ -199,9 +199,7 @@ final class JsonCursor(var bytes: Array[Byte], var pos: Int):
     while !done do
       (bs(i): @annotation.switch) match
         case '"' =>
-          i += 1
-          while bs(i) != '"' do i += (if bs(i) == '\\' then 2 else 1)
-          i += 1
+          i = skipString(bs, i + 1)
           done = depth == 0
         case '{' | '[' =>
           depth += 1
@@ -220,6 +218,33 @@ final class JsonCursor(var bytes: Array[Byte], var pos: Int):
     pos = i
 
 object JsonCursor:
+  /** 8 bytes of an array as a long, the first one in the lowest bits. */
+  private val Longs = java.lang.invoke.MethodHandles.byteArrayViewVarHandle(classOf[scala.Array[Long]], java.nio.ByteOrder.LITTLE_ENDIAN)
+
+  private final val Ones  = 0x0101010101010101L
+  private final val Highs = 0x8080808080808080L
+
+  /** From just after the opening quote of a string, the position just after its closing quote,
+    * escapes skipped, nothing validated. 8 bytes at a time (SWAR): in a long, a byte equal to `"`
+    * or `\` becomes zero once xored with it, and `(x - 0x01...) & ~x & 0x80...` sets the high bit
+    * of the first zero byte (bytes after it may be set too: only the lowest set bit is used).
+    */
+  private def skipString(bs: scala.Array[Byte], from: Int): Int =
+    var i = from
+    while i + 8 <= bs.length do
+      val w: Long = Longs.get(bs, i)
+      val q = w ^ 0x2222222222222222L // '"'
+      val b = w ^ 0x5c5c5c5c5c5c5c5cL // '\\'
+      val m = ((q - Ones) & ~q | (b - Ones) & ~b) & Highs
+      if m == 0 then i += 8
+      else
+        i += java.lang.Long.numberOfTrailingZeros(m) >>> 3
+        if bs(i) == '"' then return i + 1
+        i += 2 // a backslash and the byte it escapes
+    // the last bytes of the payload, one by one
+    while bs(i) != '"' do i += (if bs(i) == '\\' then 2 else 1)
+    i + 1
+
   // kinds of values: the order is the one of jq's type order (null < false < true < ...)
   final val Null          = 0
   final val False         = 1

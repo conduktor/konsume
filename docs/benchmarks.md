@@ -46,9 +46,10 @@ It exits with 1 when something is `SLOWER` or `MORE`.
 
 ```
 bench/profile.sh <program> <format> [engine]     # e.g. bench/profile.sh projectObj Avro
+bench/profile.sh parsers <variant> <size>        # e.g. bench/profile.sh parsers jsonCursor large
 ```
 
-One case of `ShapesBench` recorded with JFR (`bench/target`, not committed), then summarised by
+One case of `ShapesBench` (or of `JsonParsersBench`) recorded with JFR (`bench/target`, not committed), then summarised by
 `konsume.bench.Profile`: the methods the CPU is in (self), the konsume methods under which it is
 (total), and what allocates (sampled, weighted by bytes). Only the samples in konsume, circe or
 jawn code are counted, not JMH's.

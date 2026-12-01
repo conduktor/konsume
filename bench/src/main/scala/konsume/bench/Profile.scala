@@ -5,8 +5,8 @@ import jdk.jfr.consumer.{RecordedEvent, RecordedFrame, RecordingFile}
 import java.nio.file.Path
 import scala.jdk.CollectionConverters.*
 
-/** What a JFR recording of `bench/profile.sh` says, on the samples taken in konsume, circe or
-  * jawn code (not JMH's): the methods the CPU is in (self time), the methods under which it is
+/** What a JFR recording of `bench/profile.sh` says, on the samples taken in konsume, circe,
+  * jawn or jsoniter-scala code, and the walks of `JsonParsersBench` (not JMH's): the methods the CPU is in (self time), the methods under which it is
   * (total time, konsume's only), and what allocates (sampled, weighted by bytes).
   *
   * sbt 'bench/runMain konsume.bench.Profile recording.jfr'
@@ -24,7 +24,8 @@ object Profile:
   private def ours(fs: Vector[RecordedFrame]): Boolean =
     fs.exists { f =>
       val t = f.getMethod.getType.getName
-      t.startsWith("konsume.") && !t.startsWith("konsume.bench.") || t.startsWith("io.circe") || t.startsWith("org.typelevel.jawn")
+      t.startsWith("konsume.") && !t.startsWith("konsume.bench.") || t.startsWith("io.circe") || t.startsWith("org.typelevel.jawn") ||
+        t.startsWith("com.github.plokhotnyuk") || t == "konsume.bench.JsonParsersBench$"
     }
 
   private def name(f: RecordedFrame): String =
