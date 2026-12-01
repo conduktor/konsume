@@ -61,7 +61,11 @@ object Corpus:
     "[.items[] | [.]]", "[empty]", "[.a.b]", "select([.items[] | select(. > 1)] | length > 1)", "select([.items[]] == [.items[]])", "[.[]]", "[.items[]] | .[1]",
     // keys
     "keys", ".items | keys", ".name | keys", ".missing | keys", "keys | length", "[.[] | keys]", "keys[0]",
-    "select(keys[0] == \"active\")", ".user | keys"
+    "select(keys[0] == \"active\")", ".user | keys",
+    // has
+    "has(\"name\")", "has(\"missing\")", "select(has(\"age\"))", ".items | has(0)", ".items | has(2)", ".items | has(3)",
+    ".items | has(-1)", ".items | has(1.5)", ".items | has(-0.5)", ".items | has(-1.5)", ".items | has(1e10)", ".items | has(\"a\")", "has(0)", ".name | has(\"a\")", ".missing | has(\"a\")",
+    "has(.name)", "select(has(\"user\") and (.user | has(\"age\")))", "has(.items[])", ".items | has(.[])", "has(null)"
   )
 
   val inputs: List[Json] = List(

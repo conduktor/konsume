@@ -156,6 +156,20 @@ object Runtime:
       if a.isDefined then Json.fromValues(a.get.indices.map(Json.fromInt))
       else throw JqError(s"${typeName(j)} has no keys")
 
+  /** Whether an object has the key `k` (a string), or an array the index `k` (a number, truncated);
+    * false for null, whatever `k`.
+    */
+  def has(j: Json, k: Json): Boolean =
+    if j.isNull then return false
+    val o = j.asObject
+    if o.isDefined && k.isString then o.get.contains(k.asString.get)
+    else
+      val a = j.asArray
+      if a.isDefined && k.isNumber then
+        val i = k.asNumber.get.toDouble.toInt // truncated towards zero, as jq's cast: -0.5 is 0
+        i >= 0 && i < a.get.size
+      else throw JqError(s"Cannot check whether ${typeName(j)} has a ${typeName(k)} key")
+
   def string(j: Json, function: String): String =
     val s = j.asString
     if s.isDefined then s.get

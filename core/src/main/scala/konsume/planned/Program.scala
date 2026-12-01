@@ -100,6 +100,7 @@ final class Program(penv: Map[Path, PVal], walks: Map[Path, Walk]):
     case Jq.Empty      => (_, _) => ()
     case Jq.Not        => (f, v) => k(f, Runtime.bool(!Runtime.truthy(json(v, f))))
     case Jq.Keys       => (f, v) => k(f, Runtime.keys(json(v, f)))
+    case Jq.Has(key)   => withInput(key, in)((f, v, x) => k(f, Runtime.bool(Runtime.has(json(v, f), json(x, f)))))
     case Jq.Length =>
       in.flatMap(penv.get) match
         case Some(pv) => val l = lengthJson(pv); (f, _) => k(f, l(f)) // the length of a path of the record

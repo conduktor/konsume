@@ -108,3 +108,4 @@ object Demand:
       case Jq.StartsWith(x)       => in.map(value).toList ++ consume(x, in)
       case Jq.EndsWith(x)         => in.map(value).toList ++ consume(x, in)
       case Jq.Collect(e)          => consume(e, in) // each output goes in the array
+      case Jq.Has(x)              => in.map(value).toList ++ consume(x, in)

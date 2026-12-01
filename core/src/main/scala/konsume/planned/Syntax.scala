@@ -44,6 +44,7 @@ private[planned] object Syntax:
       case Jq.EndsWith(x)      => iterated(x, in)
       case Jq.Identity | Jq.Literal(_) | Jq.Empty | Jq.Not | Jq.Length | Jq.Keys | Jq.RecordValue(_) => Nil
       case Jq.Collect(e)       => iterated(e, in)
+      case Jq.Has(x)           => iterated(x, in)
     // a field of the record (`headers_all[]`) is not in the payload: iterated on its JSON view
     iterated(program, Some(Nil)).filter(p => !p.headOption.exists(_.isInstanceOf[Step.Of]))
       .groupBy(identity).collect { case (a, uses) if uses.size == 1 => a }.toSet
@@ -71,3 +72,4 @@ private[planned] object Syntax:
     case Jq.Test(x)                                                     => singleOutput(x)
     case Jq.StartsWith(x)                                               => singleOutput(x)
     case Jq.EndsWith(x)                                                 => singleOutput(x)
+    case Jq.Has(x)                                                      => singleOutput(x)
