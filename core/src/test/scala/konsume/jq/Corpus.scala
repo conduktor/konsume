@@ -71,7 +71,14 @@ object Corpus:
     ".items | contains([[1]])", ".tags | contains([\"a\"])", "[.] | contains([.user])", "[.user] | contains([.user])",
     "contains(.)", ".user | contains(.user)", ".age | contains(42)", ".age | contains(\"42\")", ".active | contains(true)",
     ".active | contains(false)", ".missing | contains(null)", "contains([])", ".items | contains([.items[0]])",
-    ".name | contains(.country)", "[.name] | contains([.name])", "[.items] | contains([[3]])", ".items | contains([\"1\"])", "[.] | contains([.items])"
+    ".name | contains(.country)", "[.name] | contains([.name])", "[.items] | contains([[3]])", ".items | contains([\"1\"])", "[.] | contains([.items])",
+    // any, all
+    ".items | any", ".items | all", ".tags | any", "[] | any", "[] | all", "any(empty; .)", "all(empty; .)", "any", "all",
+    ".missing | any", "[.items[] | . > 1] | any", "any(.items[]; . > 2)", "all(.items[]; . > 0)", ".items | any(. > 2)",
+    ".items | all(. > 2)", "select(.items | any(. == 3))", "select(all(.tags[]; startswith(\"a\")))",
+    "any(.items[]; . == 1 or .x == 1)", "all(.items[]; . != 1 and .x == 1)", "any(.items[]; .x == 1)",
+    "any(.items[]; any(.; . > 2))", "all(.[]; . != null)", "any(.tags[]; . == .)", "select(any(.items[]; . > 2) and .age > 18)",
+    ".items[] | select(any(.; . > 1))", "any(.items[]; empty)", "all(.items[]; empty)"
   )
 
   val inputs: List[Json] = List(

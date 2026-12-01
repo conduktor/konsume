@@ -41,6 +41,8 @@ object Interpreter:
     case Jq.Keys         => k(Runtime.keys(input))
     case Jq.Has(key)     => eval(key, input, env)(x => k(Runtime.bool(Runtime.has(input, x))))
     case Jq.Contains(b)  => eval(b, input, env)(x => k(Runtime.bool(Runtime.contains(input, x))))
+    case Jq.Any(g, c)    => k(Runtime.bool(stopsOn(g, c, input, env, true)))
+    case Jq.All(g, c)    => k(Runtime.bool(!stopsOn(g, c, input, env, false)))
     case Jq.Test(re)     => eval(re, input, env)(r => k(Runtime.bool(Runtime.test(input, Runtime.compileRegex(r)))))
     case Jq.StartsWith(p) => eval(p, input, env)(s => k(Runtime.bool(Runtime.startsWith(input, s))))
     case Jq.EndsWith(s)   => eval(s, input, env)(x => k(Runtime.bool(Runtime.endsWith(input, x))))
@@ -49,6 +51,16 @@ object Interpreter:
       val out = Vector.newBuilder[Json]
       eval(e, input, env)(out += _)
       k(Json.fromValues(out.result()))
+
+  /** Whether `c`, on an output of `g`, gives a value of truthiness `on`: stops at the first one, as
+    * jq's `first` (an error after it is not raised).
+    */
+  private def stopsOn(g: Jq, c: Jq, input: Json, env: RecordEnv, on: Boolean): Boolean =
+    val stop = Stop()
+    try
+      eval(g, input, env)(x => eval(c, x, env)(y => if Runtime.truthy(y) == on then throw stop))
+      false
+    catch case s: Stop if s eq stop => true
 
   def all(program: Jq, input: Json): Vector[Json] = all(program, input, RecordEnv.detached(input))
 
@@ -94,3 +106,6 @@ final case class RecordEnv(
 object RecordEnv:
   /** A value outside a record: only `value` is defined. */
   def detached(value: Json): RecordEnv = RecordEnv(value, null, 0, 0L, 0L, Json.Null, Json.Null)
+
+/** Stops a generator from inside its continuation (`any`, `all`): no stack trace. */
+final class Stop extends scala.util.control.ControlThrowable

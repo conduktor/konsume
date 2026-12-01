@@ -29,7 +29,12 @@ class RecordFieldsSuite extends munit.FunSuite:
     "select(headers.trace == .name)", ".items[] | headers.trace", """select(headers.bin == "/w==")""",
     "key", "key_size", """select(key == "k1")""", """select(key | startswith("k"))""", "select(key_size > 2) | key",
     "headers_all", "headers_all[0]", "headers_all[1].value", "headers_all[] | .key", """headers_all[] | select(.key == "trace") | .value""",
-    "headers_all | length", "headers_all.key"
+    "headers_all | length", "headers_all.key",
+    // filters on every header, as console-plus's HeaderKey / HeaderValue
+    """select(headers | keys | any(startswith("tr")))""", """select(headers | has("trace"))""",
+    """select(headers | keys | all(. != "bin"))""", """select(headers_all | any(.key == "trace" and .value == "t1"))""",
+    """select(headers_all | any(.value != null and (.value | contains("t"))))""", """select(any(headers_all[]; .value == null))""",
+    """select([headers_all[] | .key] | contains(["trace"]))""", """select([headers_all[] | .value] | contains([.name]))"""
   )
 
   private val docs = List(

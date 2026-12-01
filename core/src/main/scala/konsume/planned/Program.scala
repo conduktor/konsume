@@ -102,6 +102,8 @@ final class Program(penv: Map[Path, PVal], walks: Map[Path, Walk]):
     case Jq.Keys       => (f, v) => k(f, Runtime.keys(json(v, f)))
     case Jq.Has(key)   => withInput(key, in)((f, v, x) => k(f, Runtime.bool(Runtime.has(json(v, f), json(x, f)))))
     case Jq.Contains(b) => withInput(b, in)((f, v, x) => k(f, Runtime.bool(Runtime.contains(json(v, f), json(x, f)))))
+    case Jq.Any(g, c)   => stopsOn(g, c, in, on = true, hit => k(_, Runtime.bool(hit)))
+    case Jq.All(g, c)   => stopsOn(g, c, in, on = false, hit => k(_, Runtime.bool(!hit)))
     case Jq.Length =>
       in.flatMap(penv.get) match
         case Some(pv) => val l = lengthJson(pv); (f, _) => k(f, l(f)) // the length of a path of the record
@@ -164,6 +166,23 @@ final class Program(penv: Map[Path, PVal], walks: Map[Path, Walk]):
       withInput(prefix, in)((f, v, x) => k(f, Runtime.bool(Runtime.startsWith(json(v, f), json(x, f)))))
     case Jq.EndsWith(suffix) =>
       withInput(suffix, in)((f, v, x) => k(f, Runtime.bool(Runtime.endsWith(json(v, f), json(x, f)))))
+
+  /** Runs `gen | cond`, and stops at the first output of `cond` of truthiness `on` (`any`, `all`),
+    * as jq's `first`: an error after it is not raised. `after(hit)` gets whether it stopped. One
+    * `Stop` per node, allocated once: a node cannot run inside itself.
+    */
+  private def stopsOn(g: Jq, c: Jq, in: Option[Path], on: Boolean, after: Boolean => Frame => Unit): Sink =
+    val stop = konsume.jq.Stop()
+    val cn   = node(c, pathOf(g, in, walked), (f, y) => if Runtime.truthy(json(y, f)) == on then throw stop)
+    val gn   = node(g, in, cn)
+    val (yes, no) = (after(true), after(false))
+    (f, v) =>
+      val hit =
+        try
+          gn(f, v)
+          false
+        catch case s: konsume.jq.Stop if s eq stop => true
+      if hit then yes(f) else no(f)
 
   /** The value at a path of the record, passed to `k`. */
   private def atPath(path: Path, k: Sink): Sink =

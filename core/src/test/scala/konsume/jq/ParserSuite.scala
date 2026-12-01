@@ -28,6 +28,13 @@ class ParserSuite extends munit.FunSuite:
     assert(Parser.parse("schemaId").isLeft)
   }
 
+  test("any, all: 0, 1 or 2 arguments") {
+    ok("any", Any(Iterate(Identity), Identity))
+    ok("all(. > 1)", All(Iterate(Identity), Compare(CmpOp.Gt, Identity, Literal(Json.fromLong(1)))))
+    ok("any(.a[]; .b)", Any(Iterate(Field(Identity, "a")), Field(Identity, "b")))
+    assert(Parser.parse("any(.a; .b; .c)").isLeft)
+  }
+
   test("array construction") {
     ok("[]", Literal(Json.arr()))
     ok("[.a[]]", Collect(Iterate(Field(Identity, "a"))))

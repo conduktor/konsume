@@ -110,3 +110,6 @@ object Demand:
       case Jq.Collect(e)          => consume(e, in) // each output goes in the array
       case Jq.Has(x)              => in.map(value).toList ++ consume(x, in)
       case Jq.Contains(x)         => in.map(value).toList ++ consume(x, in)
+      // as `gen | cond`, the outputs of `cond` consumed by their truthiness
+      case Jq.Any(g, c)           => apply(g, in) ++ consume(c, pathOf(g, in, each))
+      case Jq.All(g, c)           => apply(g, in) ++ consume(c, pathOf(g, in, each))

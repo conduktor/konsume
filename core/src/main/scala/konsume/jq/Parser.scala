@@ -25,7 +25,7 @@ object Parser:
     catch case e: ParseError => Left(e)
 
   private enum Token:
-    case Dot, LBracket, RBracket, LParen, RParen, Pipe, Eof
+    case Dot, LBracket, RBracket, LParen, RParen, Pipe, Semi, Eof
     case Op(op: CmpOp)
     case Ident(name: String)
     case Str(value: String)
@@ -138,6 +138,16 @@ object Parser:
       case "keys"       => Jq.Keys
       case "has"        => Jq.Has(argument())
       case "contains"   => Jq.Contains(argument())
+      // any = any(.[]; .), any(c) = any(.[]; c)
+      case "any" | "all" =>
+        val (gen, cond) =
+          if current != LParen then (Jq.Iterate(Jq.Identity), Jq.Identity)
+          else
+            arguments() match
+              case List(c)    => (Jq.Iterate(Jq.Identity), c)
+              case List(g, c) => (g, c)
+              case _          => fail(s"$id takes at most 2 arguments")
+        if id == "any" then Jq.Any(gen, cond) else Jq.All(gen, cond)
       case "select"     => Jq.Select(argument())
       case "test"       => Jq.Test(argument())
       case "startswith" => Jq.StartsWith(argument())
@@ -152,6 +162,15 @@ object Parser:
       val e = pipe()
       expect(RParen)
       e
+
+    /** `(a; b; ...)` */
+    private def arguments(): List[Jq] =
+      expect(LParen)
+      val args = List.newBuilder[Jq]
+      args += pipe()
+      while accept(Semi) do args += pipe()
+      expect(RParen)
+      args.result()
 
     // ------------------------------------------------------------------ utils
 
@@ -183,6 +202,7 @@ object Parser:
         case '(' => LParen
         case ')' => RParen
         case '|' => Pipe
+        case ';' => Semi
         case '"' => string()
         case '=' if peek('=') => pos += 1; Op(CmpOp.Eq)
         case '!' if peek('=') => pos += 1; Op(CmpOp.Neq)

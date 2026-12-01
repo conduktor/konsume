@@ -73,6 +73,10 @@ enum Jq:
   case Keys
   case Has(key: Jq)
   case Contains(b: Jq)
+  /** `any(gen; cond)`: whether `cond` is true for an output of `gen`, stopping at the first one */
+  case Any(gen: Jq, cond: Jq)
+  /** `all(gen; cond)`: whether `cond` is true for every output of `gen`, stopping at the first false */
+  case All(gen: Jq, cond: Jq)
   case Test(regex: Jq)
   case StartsWith(prefix: Jq)
   case EndsWith(suffix: Jq)
