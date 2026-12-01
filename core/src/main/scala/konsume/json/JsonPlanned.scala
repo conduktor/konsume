@@ -1,12 +1,10 @@
 package konsume.json
 
 import io.circe.Json
-import konsume.Record
 import konsume.planned.{Demand, Frame, PVal, Path, Planned, Sink, Step, Undecoded, Walk}
 import konsume.jq.{Jq, Runtime}
 
 import java.nio.charset.StandardCharsets.UTF_8
-import scala.collection.mutable.ArrayBuffer
 
 /** Runs a jq program on JSON payloads without building a JSON tree.
   *
@@ -26,14 +24,14 @@ import scala.collection.mutable.ArrayBuffer
   */
 object JsonPlanned:
 
-  def compile(program: Jq, key: Any => Json = konsume.Keys.decoder(konsume.KeyFormat.String, _ => None)): Planned.Fn =
+  def compile(program: Jq, key: Any => Json, kr: konsume.KafkaRecord[?]): Planned.Fn =
     val demand = Demand.of(program)
     var slots  = 0
     def slot(): Int = { slots += 1; slots - 1 }
     val root = node(demand, slot)
     val penv = values(root, Nil)
     val n    = slots
-    Planned.build(program, penv, walks(root, Nil), n, Json.Null, key, (slots, regs) => JsonFrame(slots, regs)) { f =>
+    Planned.build(program, penv, walks(root, Nil), n, Json.Null, key, kr, (slots, regs) => JsonFrame(slots, regs)) { f =>
       java.util.Arrays.fill(f.nums, 0L) // every kind is Null: a key not found is null
       if demand == Demand.empty then f.cur.skipValue() // nothing to read: only where it ends
       else readValue(root, f.cur, f)
@@ -44,8 +42,8 @@ object JsonPlanned:
   final class JsonFrame(slots: Int, registers: Int) extends Frame(slots, registers):
     val cur = JsonCursor(null, 0)
 
-    override def begin(r: Record[Any, Array[Byte]], o: ArrayBuffer[Record[Any, Array[Byte]]]): Unit =
-      super.begin(r, o)
+    override def begin(r: AnyRef, value: Array[Byte]): Unit =
+      super.begin(r, value)
       cur.bytes = bytes
       cur.pos = 0
 

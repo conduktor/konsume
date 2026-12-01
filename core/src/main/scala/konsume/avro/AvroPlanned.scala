@@ -2,7 +2,6 @@ package konsume.avro
 
 import io.circe.Json
 import konsume.DecodeError
-import konsume.Record
 import konsume.avro.AvroPlan.{Instr, Planner}
 import konsume.planned.{Demand, Frame, JsonOut, Planned, Sink, Undecoded, Walk, Encoded as PEncoded, Step as PathStep}
 import konsume.jq.Jq
@@ -28,14 +27,14 @@ import scala.collection.mutable.ArrayBuffer
 object AvroPlanned:
 
   /** The program for the values written with `schema`, of registry id `schemaId`. */
-  def compile(program: Jq, schema: Schema, schemaId: Int, key: Any => Json = konsume.Keys.decoder(konsume.KeyFormat.String, _ => None)): Planned.Fn =
+  def compile(program: Jq, schema: Schema, schemaId: Int, key: Any => Json, kr: konsume.KafkaRecord[?]): Planned.Fn =
     val schemas      = ArrayBuffer.empty[Schema]
     val planner      = Planner(schemas)
     val (plan, penv) = planner.value(schema, Nil, Demand.of(program), needEnd = false)
     val read         = steps(plan, schemas.toVector)
     val walks        = planner.walks.map(w => w.path -> ArrayWalk(w.pos, steps(w.read, schemas.toVector), Undecoded(w.path :+ PathStep.Each))).toMap
     val slots        = planner.slots.size
-    Planned.build(program, penv, walks, slots, Json.fromInt(schemaId), key, (n, regs) => AvroFrame(n, regs))(f => read(f.cur, f))
+    Planned.build(program, penv, walks, slots, Json.fromInt(schemaId), key, kr, (n, regs) => AvroFrame(n, regs))(f => read(f.cur, f))
 
   /** A frame with its Avro cursors, reused too: `cur` reads the record, `aux` the values left in
     * the payload, decoded while the program runs (it may be walking an array with `cur`).
@@ -44,8 +43,8 @@ object AvroPlanned:
     val cur = AvroCursor(null, 0)
     val aux = AvroCursor(null, 0)
 
-    override def begin(r: Record[Any, Array[Byte]], o: ArrayBuffer[Record[Any, Array[Byte]]]): Unit =
-      super.begin(r, o)
+    override def begin(r: AnyRef, value: Array[Byte]): Unit =
+      super.begin(r, value)
       cur.bytes = bytes
       cur.pos = Confluent.HeaderSize
       aux.bytes = bytes

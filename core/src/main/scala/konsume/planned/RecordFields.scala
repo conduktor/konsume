@@ -34,22 +34,22 @@ private[planned] object RecordFields:
     val penv = used.toList.flatMap { (field, d) =>
       val v = field match
         case RecordField.Topic     => topic(slot(), slot(), fill => fills ::= fill)
-        case RecordField.Partition => long(_.record.partition.toLong)
-        case RecordField.Offset    => long(_.record.offset)
-        case RecordField.Timestamp => long(_.record.timestamp)
+        case RecordField.Partition => long(f => f.kr.partition(f.record).toLong)
+        case RecordField.Offset    => long(f => f.kr.offset(f.record))
+        case RecordField.Timestamp => long(f => f.kr.timestamp(f.record))
         case RecordField.Size      => long(_.bytes.length.toLong)
         case RecordField.SchemaId  => PVal.PStatic(schemaId)
         case RecordField.Headers   => null // below
         case RecordField.HeadersAll => null // below
         case RecordField.Key =>
           val s = slot()
-          fills ::= (f => f.refs(s) = key(f.record.key)) // throws DecodeError: the record is skipped
+          fills ::= (f => f.refs(s) = key(f.kr.key(f.record))) // throws DecodeError: the record is skipped
           PVal.PAny(s)
         case RecordField.KeySize =>
           // a long, or null for a null key: a choice on slot `isNull`, nothing allocated
           val (isNull, s) = (slot(), slot())
           fills ::= { f =>
-            val n = konsume.Keys.length(f.record.key)
+            val n = konsume.Keys.length(f.kr.key(f.record))
             f.nums(isNull) = if n < 0 then 0L else 1L
             f.nums(s) = n.toLong
           }
@@ -74,7 +74,7 @@ private[planned] object RecordFields:
     */
   private def topic(json: Int, name: Int, addFill: (Frame => Unit) => Unit): PVal =
     addFill { f =>
-      val t = f.record.topic
+      val t = f.kr.topic(f.record)
       if f.refs(name) ne t then
         f.refs(json) = Json.fromString(t)
         f.refs(name) = t
@@ -88,14 +88,14 @@ private[planned] object RecordFields:
     val root = List(Step.Of(RecordField.Headers))
     val byName = d.children.toList.collect { case (Step.Key(name), cd) =>
       val s = slot()
-      addFill(f => f.refs(s) = konsume.Headers.get(f.record.headers, name))
+      addFill(f => f.refs(s) = header(f, name))
       derived(PVal.PAny(s), root :+ Step.Key(name), cd)
     }.flatten.toMap
     val others = d.children.filter((step, _) => !step.isInstanceOf[Step.Key])
     if !d.asValue && !d.length && others.isEmpty then byName
     else
       val s = slot()
-      addFill(f => f.refs(s) = konsume.Headers.json(f.record.headers))
+      addFill(f => f.refs(s) = headersJson(f))
       byName ++ derived(PVal.PAny(s), root, d.copy(children = others))
 
   /** `headers_all`: walked header by header when iterated (`headers_all[]`, `headers_all |
@@ -108,7 +108,7 @@ private[planned] object RecordFields:
       if !whole.asValue && !whole.length && whole.children.isEmpty then Map.empty
       else
         val s = slot()
-        addFill(f => f.refs(s) = konsume.Headers.all(f.record.headers))
+        addFill(f => f.refs(s) = headersAllJson(f))
         derived(PVal.PAny(s), HeadersAll, whole)
     d.children.get(Step.Each) match
       case None => (wholeEnv, None)
@@ -130,13 +130,12 @@ private[planned] object RecordFields:
     */
   private final class HeadersWalk(key: Int, value: Int, element: Int, names: Int, at: Undecoded) extends Walk:
     def apply(f: Frame, body: Sink): Boolean =
-      val hs = f.record.headers
-      var i  = 0
-      while i < hs.length do
-        val h = hs(i)
-        if key >= 0 then f.refs(key) = name(f, h._1)
-        if value >= 0 then f.refs(value) = konsume.Headers.value(h._2)
-        if element >= 0 then f.refs(element) = Json.obj("key" -> Json.fromString(h._1), "value" -> konsume.Headers.value(h._2))
+      val n = f.headerCount
+      var i = 0
+      while i < n do
+        if key >= 0 then f.refs(key) = name(f, f.headerName(i))
+        if value >= 0 then f.refs(value) = konsume.Headers.value(f.headerValue(i))
+        if element >= 0 then f.refs(element) = headerObject(f, i)
         body(f, at)
         i += 1
       true
@@ -155,6 +154,22 @@ private[planned] object RecordFields:
       j
 
     def hold(f: Frame, element: Json): Unit = throw IllegalStateException("internal error: the headers are always walked")
+
+  // the JSON views of the headers, read through the frame (see Headers for their shape)
+
+  /** The value of the last header named `name`, null if there is none. */
+  private def header(f: Frame, name: String): Json =
+    var i = f.headerCount - 1
+    while i >= 0 && f.headerName(i) != name do i -= 1
+    if i < 0 then Json.Null else konsume.Headers.value(f.headerValue(i))
+
+  private def headersJson(f: Frame): Json =
+    Json.fromFields(Vector.tabulate(f.headerCount)(i => f.headerName(i) -> konsume.Headers.value(f.headerValue(i))))
+
+  private def headerObject(f: Frame, i: Int): Json =
+    Json.obj("key" -> Json.fromString(f.headerName(i)), "value" -> konsume.Headers.value(f.headerValue(i)))
+
+  private def headersAllJson(f: Frame): Json = Json.fromValues(Vector.tabulate(f.headerCount)(headerObject(f, _)))
 
   /** The paths used at and below `prefix`: below a field of the record, on its JSON view. */
   private def derived(v: PVal, prefix: Path, d: Demand): Map[Path, PVal] =

@@ -71,8 +71,8 @@ final class Program(penv: Map[Path, PVal], walks: Map[Path, Walk]):
         case None    => throw IllegalStateException(s"internal error: path ${show(p)} was not decoded")
 
   val emit: Sink = (f, v) =>
-    if v eq Root then f.out += f.record
-    else f.out += f.record.copy(value = json(v, f).noSpaces.getBytes(UTF_8))
+    if v eq Root then f.keep()
+    else f.transform(json(v, f).noSpaces.getBytes(UTF_8))
 
   /** `p` on its input, each output passed to `k`. */
   def node(p: Jq, in: Option[Path], k: Sink): Sink =
@@ -214,7 +214,7 @@ final class Program(penv: Map[Path, PVal], walks: Map[Path, Walk]):
   private def emitting(in: Option[Path], k: Sink): Sink = in match
     case Some(path) if (k eq emit) && path.nonEmpty && penv.contains(path) =>
       val w = output(penv(path))
-      (f, _) => f.out += f.record.copy(value = w(f))
+      (f, _) => f.transform(w(f))
     case _ => k
 
   /** `body(input, x)` for each output `x` of `arg` on the input. */

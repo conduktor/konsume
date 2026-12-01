@@ -93,7 +93,8 @@ final case class RecordEnv(
     timestamp: Long,
     size: Json,
     schemaId: Json,
-    headers: Vector[(String, Array[Byte])] = Vector.empty,
+    /** the headers, taken from the record when the program reads them */
+    headers: () => Vector[(String, Array[Byte])] = () => Vector.empty,
     /** the key decoded, when the program uses it: see `Pipeline` */
     key: () => Json = () => Json.Null,
     keySize: Json = Json.Null
@@ -107,8 +108,8 @@ final case class RecordEnv(
     case RecordField.Timestamp => Json.fromLong(timestamp)
     case RecordField.Size      => size
     case RecordField.SchemaId  => schemaId
-    case RecordField.Headers   => konsume.Headers.json(headers)
-    case RecordField.HeadersAll => konsume.Headers.all(headers)
+    case RecordField.Headers   => konsume.Headers.json(headers())
+    case RecordField.HeadersAll => konsume.Headers.all(headers())
     case RecordField.Key       => key()
     case RecordField.KeySize   => keySize
 

@@ -25,6 +25,17 @@ emitted as JSON. Values that cannot be decoded are skipped.
 Each jq output gives one record (same metadata and key, value = the output): `select(...)` filters,
 `.user` projects, `.items[]` splits a record into several.
 
+On the records of a Kafka client, or of any class, read in place through a `KafkaRecord`
+instance, the outputs given to an `Emit` (nothing allocated per record by a filter):
+
+```scala
+given KafkaRecord[ConsumerRecord[Array[Byte], Array[Byte]]] = ...
+val pipeline = Pipeline.forRecords[ConsumerRecord[Array[Byte], Array[Byte]]](config, schemas).toOption.get
+pipeline(records, new Emit[ConsumerRecord[Array[Byte], Array[Byte]]]:
+  def kept(r: ConsumerRecord[Array[Byte], Array[Byte]]) = ...                       // passes unchanged
+  def transformed(r: ConsumerRecord[Array[Byte], Array[Byte]], json: Array[Byte]) = ...) // a JSON output
+```
+
 ## Supported jq
 
 `.`, `.a`, `."a"`, `.["a"]`, `.[0]`, `.[-1]`, `.[]`, `|`, `,`, `and`, `or`, `not`, `==`, `!=`, `<`, `<=`,
