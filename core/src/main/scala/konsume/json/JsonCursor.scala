@@ -108,10 +108,15 @@ final class JsonCursor(var bytes: Array[Byte], var pos: Int):
       if negative then -v else v
     else java.lang.Double.parseDouble(java.lang.String(bytes, start, valLen, ISO_8859_1))
 
-  private def literal(expected: Array[Byte]): Unit =
-    if !java.util.Arrays.equals(bytes, pos, pos + expected.length, expected, 0, expected.length) then
+  /** Reads `true`, `false` or `null` (`kind`), checked letter by letter: a literal the program
+    * uses must be what it looks like (`tru` is not `true`).
+    */
+  def readLiteral(kind: Int): Unit =
+    val expected = if kind == True then TrueBytes else if kind == False then FalseBytes else NullBytes
+    if !java.util.Arrays.equals(bytes, pos, math.min(pos + expected.length, bytes.length), expected, 0, expected.length) then
       fail("invalid literal")
     pos += expected.length
+    if pos < bytes.length && !isDelimiter(bytes(pos)) then fail("invalid literal")
 
   /** At '{': consumes it; false (and consumes the '}') for an empty object. */
   def beginObject(): Boolean =
@@ -178,59 +183,41 @@ final class JsonCursor(var bytes: Array[Byte], var pos: Int):
         more = nextElement()
     n
 
-  /** Skips (and validates) the value at the cursor. Iterative: no stack overflow on deep input. */
+  /** Skips the value at the cursor, looking only for where it ends: a string to its closing
+    * quote, an object or an array to the bracket that closes it, anything else to the next
+    * `,` `:` `}` `]`, space or the end of the payload. What is skipped is not validated (`[1,,2]`,
+    * `[tru]`, `{"a" 1}`, `{"a":[1}` pass): only a missing value, a closing bracket with nothing
+    * open and the end of the payload reached are errors. A choice for speed, see
+    * docs/optimizations/json-parsers.md. Iterative: no stack overflow on deep input.
+    */
   def skipValue(): Unit =
+    skipWs()
+    val bs    = bytes
+    var i     = pos
     var depth = 0
-    var inObject = 0L // bit d: is the container at depth d an object (else an array)
-    var deep: scala.Array[Boolean] = null // beyond 64 levels
-    inline def setTop(isObject: Boolean): Unit =
-      if depth < 64 then inObject = if isObject then inObject | (1L << depth) else inObject & ~(1L << depth)
-      else
-        if deep == null || deep.length <= depth then deep = java.util.Arrays.copyOf(if deep == null then new scala.Array[Boolean](128) else deep, depth * 2 + 2)
-        deep(depth) = isObject
-    inline def topIsObject: Boolean =
-      val d = depth - 1
-      if d < 64 then (inObject & (1L << d)) != 0 else deep(d)
-
-    var more = true
-    while more do
-      // a value
-      var closed = false
-      kind() match
-        case Object =>
-          if beginObject() then
-            setTop(true)
-            depth += 1
-            readKey()
-          else closed = true
-        case Array =>
-          pos += 1
-          skipWs()
-          if bytes(pos) == ']' then
-            pos += 1
-            closed = true
-          else
-            setTop(false)
-            depth += 1
-        case String => readString(); closed = true
-        case Number => readNumber(); closed = true
-        case True   => literal(TrueBytes); closed = true
-        case False  => literal(FalseBytes); closed = true
-        case _      => literal(NullBytes); closed = true
-      // after a complete value: close containers, or move to the next element
-      while closed do
-        if depth == 0 then
-          closed = false
-          more = false
-        else
-          skipWs()
-          val c = bytes(pos)
-          pos += 1
-          if c == ',' then
-            if topIsObject then readKey()
-            closed = false
-          else if c == (if topIsObject then '}' else ']') then depth -= 1
-          else fail(s"unexpected '${c.toChar}'")
+    var done  = false
+    while !done do
+      (bs(i): @annotation.switch) match
+        case '"' =>
+          i += 1
+          while bs(i) != '"' do i += (if bs(i) == '\\' then 2 else 1)
+          i += 1
+          done = depth == 0
+        case '{' | '[' =>
+          depth += 1
+          i += 1
+        case '}' | ']' =>
+          if depth == 0 then { pos = i; fail("unexpected closing bracket") }
+          depth -= 1
+          i += 1
+          done = depth == 0
+        case ',' | ':' | ' ' | '\n' | '\r' | '\t' =>
+          if depth == 0 then { pos = i; fail("expected a value") }
+          i += 1
+        case _ => // a number, true, false, null, or anything else up to the next delimiter
+          while i < bs.length && !isDelimiter(bs(i)) do i += 1
+          done = depth == 0
+    pos = i
 
 object JsonCursor:
   // kinds of values: the order is the one of jq's type order (null < false < true < ...)
@@ -249,6 +236,9 @@ object JsonCursor:
   private val Pow10      = scala.Array.tabulate(23)(i => math.pow(10, i))
 
   private inline def isDigit(b: Byte): Boolean = b >= '0' && b <= '9'
+
+  private inline def isDelimiter(b: Byte): Boolean =
+    b == ',' || b == ':' || b == '}' || b == ']' || b == ' ' || b == '\n' || b == '\r' || b == '\t'
 
   private def hexValue(b: Byte): Int =
     if b >= '0' && b <= '9' then b - '0'

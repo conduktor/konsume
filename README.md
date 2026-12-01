@@ -75,8 +75,9 @@ lines, on a tiny jq and a tiny Avro, then maps each one to the files below.
   with the expected names; the values of the others are skipped without being decoded. A used
   value is kept as its kind, plus a double or its position in the payload; an object or an array
   emitted is copied from the payload without its spaces. The whole payload is
-  read and validated (the tests check it is rejected exactly when circe rejects it); duplicate
-  keys: the last one wins, as in jq.
+  read, but only what the program reads is validated: a value skipped is only looked through for
+  where it ends (see `docs/optimizations/json-parsers.md`); duplicate keys: the last one wins, as
+  in jq.
 
 Known limits:
 - Avro: reading stops after the last field the program needs, so a payload corrupted or
@@ -84,6 +85,10 @@ Known limits:
   checked for its structure only (an invalid enum index in it is not seen);
 - Avro: an emitted map has its keys in the order of the payload; the reference has them in the
   order of a `HashMap` (Apache's reader), so the JSON is the same but the bytes may differ;
+- JSON: a value skipped is not validated, so a payload malformed only there (`[1,,2]`, `[tru]`,
+  `{"a" 1}`) is accepted, and a filter may emit it with its original bytes (the reference decoder
+  rejects it); what the program reads, a missing value, a truncated payload and trailing
+  characters are still rejected;
 - JSON: an object emitted with a key seen twice is copied as it comes; the reference keeps one
   key, with the last value (the same JSON for a reader that keeps the last value, as jq does);
 - JSON: invalid UTF-8 is not detected, and strings without escapes are compared as bytes, so the

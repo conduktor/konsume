@@ -45,6 +45,16 @@ class JsonPlannedSuite extends munit.FunSuite:
       }
       fail(s"program: $program\n${diff.take(5).mkString("\n")}")
 
+  /** What is skipped is not validated (docs/optimizations/json-parsers.md): the same outputs as
+    * the reference on the documents circe accepts; on the others, whatever comes out, nothing
+    * thrown.
+    */
+  private def checkLenient(program: String, docs: Seq[String])(using munit.Location): Unit =
+    val (valid, invalid) = docs.partition(d => parse(d).isRight)
+    check(program, records(valid))
+    Pipeline.forBytes[String](ConsumeConfig(Seq("t"), PayloadFormat.Json, Some(program), Engine.Planned))
+      .fold(e => fail(s"$program: $e"), identity)(records(invalid))
+
   /** Has an object of this JSON a key seen twice? */
   private def duplicateKeys(bytes: Array[Byte]): Boolean =
     val cur = JsonCursor(bytes, 0)
@@ -189,12 +199,35 @@ class JsonPlannedSuite extends munit.FunSuite:
     programs.foreach(check(_, batch))
   }
 
-  test("invalid documents are rejected exactly like the reference decoder does") {
-    val batch = records(invalid ++ tricky)
-    programs.foreach(check(_, batch))
+  test("invalid documents: as the reference when circe accepts them, nothing thrown otherwise") {
+    programs.foreach(checkLenient(_, invalid ++ tricky))
   }
 
-  test("random mutations of valid documents: same acceptance, same outputs") {
+  test("malformed JSON: rejected where it is read, passed where it is skipped") {
+    def emitted(program: String, doc: String): Boolean =
+      val batch = records(List(doc))
+      val out = Pipeline.forBytes[String](ConsumeConfig(Seq("t"), PayloadFormat.Json, Some(program), Engine.Planned))
+        .fold(e => fail(s"$program: $e"), identity)(batch).toVector
+      out.foreach(r => assert(r.value eq batch.head.value, s"$program on $doc: emitted, but not its original bytes"))
+      out.nonEmpty
+    val filter = "select(.user.age > 30)"
+    // skipped: not validated, the record passes with its original bytes
+    List(
+      """{"user":{"age":31},"items":[1,,2]}""", """{"user":{"age":31},"items":[tru]}""", """{"user":{"age":31},"items":[01, 1.]}""",
+      """{"user":{"age":31},"x":"a\qb"}""", "{\"user\":{\"age\":31},\"x\":\"raw\u0001\"}", """{"user":{"age":31},"o":{"a" 1}}""",
+      """{"user":{"age":31},"o":{"a":1,}}""", """{"user":{"age":31},"items":[1}}""", """{"x":[1 2],"user":{"age":31}}"""
+    ).foreach(d => assert(emitted(filter, d), s"$filter on $d: rejected"))
+    // read, missing, truncated, trailing: rejected
+    List(
+      filter -> """{"user":{"age":01}}""", filter -> """{"user":{"age":}}""", filter -> """{"user":{"age":31,}}""",
+      filter -> """{"user":{"age" 31}}""", filter -> """{"user":{"age":31},"x":}""", filter -> """{"user":{"age":31},}""",
+      filter -> """{"user":{"age":31},"items":[1,2""", filter -> """{"user":{"age":31},"s":"abc""", filter -> """{"user":{"age":31}} x""",
+      filter -> """{"user":{"age":31},"x":]}""", "select(.a == true)" -> """{"a":tru}""", "select(.a == true)" -> """{"a":truex}""",
+      "select(.a == null)" -> """{"a":nul}""", "select(.a == false)" -> """{"a":fals}""", "select(.a == \"x\")" -> """{"a":"x}"""
+    ).foreach((p, d) => assert(!emitted(p, d), s"$p on $d: emitted"))
+  }
+
+  test("random mutations of valid documents: the same outputs on those still valid, nothing thrown") {
     val rnd   = Random(7)
     val chars = """{}[]",:0123456789-.eE+ tfnul\ab/""".toVector
     val docs = Vector.fill(3000) {
@@ -207,12 +240,11 @@ class JsonPlannedSuite extends munit.FunSuite:
           case 1 => doc.patch(i, Nil, 1)                                  // delete
           case _ => doc.patch(i, Seq(chars(rnd.nextInt(chars.size))), 1) // replace
     }
-    val batch = records(docs)
     // the mutations must produce both valid and invalid documents
     val valid = docs.count(d => parse(d).isRight)
     assert(valid > 300 && valid < 2700, s"$valid valid documents out of ${docs.size}")
     List(".", ".age", "select(.user.age > 30)", """select(.name == "joe")""", ".items[]", ".user", "length").foreach(
-      check(_, batch)
+      checkLenient(_, docs)
     )
   }
 

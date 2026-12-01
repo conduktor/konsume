@@ -61,3 +61,32 @@ values by looking only for where they end. A document malformed in a part the pr
 read is then no longer rejected; a filter may emit it, with its original bytes. The values read
 (keys, numbers compared, strings used) are still checked, and a truncated document is still
 rejected. Next: scan strings 8 bytes at a time, where jsoniter-scala's lead is.
+
+## Done: values skipped without being validated
+
+`JsonCursor.skipValue` now looks only for where a value ends: a string to its closing quote, a
+container to the bracket that closes it (`}` and `]` not told apart), anything else to the next
+delimiter, without computing it. A missing value (`{"a":}`), a closing bracket with nothing open,
+and the end of the payload reached are still errors.
+
+A literal the program uses went through `skipValue` too, its kind taken from its first letter:
+`{"a":tru}` would have passed `select(.a == true)`. It is now checked letter by letter
+(`readLiteral`): skipping lets malformed JSON through, it must not change what a program reads.
+
+Tests (`JsonPlannedSuite`): the same outputs as the reference on every document circe accepts
+(invalid and mutated documents included), nothing thrown on the others; one test lists what now
+passes (malformed where skipped) and what is still rejected (malformed where read, missing values,
+truncated, trailing characters, `tru` / `nul` / `fals` read). Checked to fail without the literal
+check.
+
+Measured on a machine still busy (a browser at about 1.3 cores), with the Avro programs as a
+control, their code untouched:
+
+- `bench/compare.sh`, `20261201-0907-8dc01ea-dirty` → `20261201-1043-c303a85-dirty`: JSON -6 to
+  -19 % (`regex` -15 %, `prefix` -19 %, `iterate` -13 %); the Avro control +8 to +24 % (about
+  +14 %), the 5 "regressions" reported are all of it. Allocations unchanged.
+- `bench/parsers.sh`, `20261201-1050-c303a85-dirty`, against jsoniter-scala measured in the same
+  run (which cancels the machine's speed): `JsonCursor` took 1.54 times its time on small payloads
+  and 1.65 times on large ones, now 1.28 and 1.26; it is now level with the lenient variant of the
+  bench, and allocates 103 B instead of 328 B per large payload (the lenient variant too: those
+  come from the bench).

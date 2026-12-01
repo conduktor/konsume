@@ -17,7 +17,8 @@ import scala.collection.mutable.ArrayBuffer
   * number, or its position in the payload. The program then runs on these slots, as for Avro.
   *
   * JSON specifics:
-  *   - the whole payload is read and validated, as the reference decoder does;
+  *   - the whole payload is read, but only what is read is validated: a value skipped is only
+  *     looked through for where it ends (`JsonCursor.skipValue`);
   *   - duplicate keys: the last one wins, as in jq (what was found under a key seen again is
   *     forgotten);
   *   - strings with escapes are decoded when used, the others are compared as bytes;
@@ -34,7 +35,7 @@ object JsonPlanned:
     val n    = slots
     Planned.build(program, penv, walks(root, Nil), regs => JsonFrame(n, regs)) { f =>
       java.util.Arrays.fill(f.nums, 0L) // every kind is Null: a key not found is null
-      if demand == Demand.empty then f.cur.skipValue() // nothing to read, but still validate
+      if demand == Demand.empty then f.cur.skipValue() // nothing to read: only where it ends
       else readValue(root, f.cur, f)
       f.cur.end()
     }
@@ -137,6 +138,7 @@ object JsonPlanned:
     else
       val start = cur.pos
       if k == JsonCursor.Array && n.count >= 0 then f.nums(n.count) = cur.countArray()
+      else if k <= JsonCursor.True then cur.readLiteral(k) // null, false, true: checked when used
       else cur.skipValue()
       f.nums(n.start) = start
       f.nums(n.len) = cur.pos - start
