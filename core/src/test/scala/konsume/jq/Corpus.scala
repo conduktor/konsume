@@ -78,7 +78,12 @@ object Corpus:
     ".items | all(. > 2)", "select(.items | any(. == 3))", "select(all(.tags[]; startswith(\"a\")))",
     "any(.items[]; . == 1 or .x == 1)", "all(.items[]; . != 1 and .x == 1)", "any(.items[]; .x == 1)",
     "any(.items[]; any(.; . > 2))", "all(.[]; . != null)", "any(.tags[]; . == .)", "select(any(.items[]; . > 2) and .age > 18)",
-    ".items[] | select(any(.; . > 1))", "any(.items[]; empty)", "all(.items[]; empty)"
+    ".items[] | select(any(.; . > 1))", "any(.items[]; empty)", "all(.items[]; empty)",
+    // comma
+    ".name, .age", ".items[], .name", "[.name, .age]", ".tags | contains([\"a\", \"b\"])", "select(.country == (\"FR\", \"US\"))",
+    "(.name, .age) | length", ".items[], .tags[]", ".name, .name", "1, empty, 2", "(1, 2), 3", "[.items[], .age]",
+    "select(.missing, .age)", "[.items[] | (., .)]", ".items[] | (. , 10) | select(. > 2)", "any(.items[], .age; . > 40)",
+    "[.age, .score] | any(. > 2)", ".name, (.items | length), .tags[0]", "select((.age, .score) > 20)"
   )
 
   val inputs: List[Json] = List(

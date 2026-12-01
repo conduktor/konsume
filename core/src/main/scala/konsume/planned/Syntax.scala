@@ -44,6 +44,7 @@ private[planned] object Syntax:
       case Jq.EndsWith(x)      => iterated(x, in)
       case Jq.Identity | Jq.Literal(_) | Jq.Empty | Jq.Not | Jq.Length | Jq.Keys | Jq.RecordValue(_) => Nil
       case Jq.Collect(e)       => iterated(e, in)
+      case Jq.Comma(l, r)      => iterated(l, in) ++ iterated(r, in)
       case Jq.Has(x)           => iterated(x, in)
       case Jq.Contains(x)      => iterated(x, in)
       case Jq.Any(g, c)        => iterated(g, in) ++ iterated(c, pathOf(g, in, all))
@@ -65,7 +66,7 @@ private[planned] object Syntax:
     case _              => None
 
   def singleOutput(p: Jq): Boolean = p match
-    case Jq.Iterate(_) | Jq.Select(_) | Jq.Empty                       => false
+    case Jq.Iterate(_) | Jq.Select(_) | Jq.Empty | Jq.Comma(_, _)      => false
     case Jq.Identity | Jq.Literal(_) | Jq.Not | Jq.Length | Jq.Keys | Jq.RecordValue(_) | Jq.Collect(_) => true
     case Jq.Field(t, _)                                                 => singleOutput(t)
     case Jq.Index(t, _)                                                 => singleOutput(t)

@@ -137,6 +137,9 @@ final class Program(penv: Map[Path, PVal], walks: Map[Path, Walk]):
             while it.hasNext do k(f, it.next()))
 
     case Jq.Pipe(l, r) => node(l, in, node(r, pathOf(l, in, walked), k))
+    case Jq.Comma(l, r) =>
+      val (ln, rn) = (node(l, in, k), node(r, in, k))
+      (f, v) => { ln(f, v); rn(f, v) }
 
     case Jq.Compare(op, l, r) =>
       // jq iterates over the right operand in the outer loop

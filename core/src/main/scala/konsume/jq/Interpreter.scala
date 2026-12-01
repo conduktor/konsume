@@ -21,6 +21,9 @@ object Interpreter:
     case Jq.Index(target, i)  => eval(target, input, env)(j => k(Runtime.index(j, i)))
     case Jq.Iterate(target)   => eval(target, input, env)(j => Runtime.iterate(j).foreach(k))
     case Jq.Pipe(left, right) => eval(left, input, env)(j => eval(right, j, env)(k))
+    case Jq.Comma(left, right) =>
+      eval(left, input, env)(k)
+      eval(right, input, env)(k)
     case Jq.Compare(op, l, r) =>
       // jq iterates over the right operand in the outer loop
       eval(r, input, env)(b => eval(l, input, env)(a => k(Runtime.bool(Runtime.compareOp(op, a, b)))))

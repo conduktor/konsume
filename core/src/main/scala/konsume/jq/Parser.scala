@@ -8,7 +8,8 @@ final case class ParseError(message: String, position: Int)
 /** Recursive-descent parser for the supported jq subset.
   *
   * {{{
-  * pipe    := or ('|' pipe)?
+  * pipe    := comma ('|' pipe)?
+  * comma   := or (',' or)*
   * or      := and ('or' and)*
   * and     := cmp ('and' cmp)*
   * cmp     := postfix (('=='|'!='|'<'|'<='|'>'|'>=') postfix)?
@@ -25,7 +26,7 @@ object Parser:
     catch case e: ParseError => Left(e)
 
   private enum Token:
-    case Dot, LBracket, RBracket, LParen, RParen, Pipe, Semi, Eof
+    case Dot, LBracket, RBracket, LParen, RParen, Pipe, Semi, Comma, Eof
     case Op(op: CmpOp)
     case Ident(name: String)
     case Str(value: String)
@@ -46,8 +47,13 @@ object Parser:
     // ---------------------------------------------------------------- grammar
 
     private def pipe(): Jq =
-      val left = or()
+      val left = comma()
       if accept(Pipe) then Jq.Pipe(left, pipe()) else left
+
+    private def comma(): Jq =
+      var left = or()
+      while accept(Comma) do left = Jq.Comma(left, or())
+      left
 
     private def or(): Jq =
       var left = and()
@@ -203,6 +209,7 @@ object Parser:
         case ')' => RParen
         case '|' => Pipe
         case ';' => Semi
+        case ',' => Comma
         case '"' => string()
         case '=' if peek('=') => pos += 1; Op(CmpOp.Eq)
         case '!' if peek('=') => pos += 1; Op(CmpOp.Neq)

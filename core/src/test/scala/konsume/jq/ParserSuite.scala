@@ -35,6 +35,13 @@ class ParserSuite extends munit.FunSuite:
     assert(Parser.parse("any(.a; .b; .c)").isLeft)
   }
 
+  test("comma: between | and or") {
+    ok(".a, .b", Comma(Field(Identity, "a"), Field(Identity, "b")))
+    ok(".a, .b | .c", Pipe(Comma(Field(Identity, "a"), Field(Identity, "b")), Field(Identity, "c")))
+    ok(".a or .b, .c", Comma(Or(Field(Identity, "a"), Field(Identity, "b")), Field(Identity, "c")))
+    ok("1, 2, 3", Comma(Comma(Literal(Json.fromLong(1)), Literal(Json.fromLong(2))), Literal(Json.fromLong(3))))
+  }
+
   test("array construction") {
     ok("[]", Literal(Json.arr()))
     ok("[.a[]]", Collect(Iterate(Field(Identity, "a"))))

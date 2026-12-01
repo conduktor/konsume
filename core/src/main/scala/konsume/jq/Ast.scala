@@ -63,6 +63,8 @@ enum Jq:
   case Index(target: Jq, index: Int)
   case Iterate(target: Jq)
   case Pipe(left: Jq, right: Jq)
+  /** `a, b`: the outputs of `a`, then those of `b`, on the same input */
+  case Comma(left: Jq, right: Jq)
   case Compare(op: CmpOp, left: Jq, right: Jq)
   case And(left: Jq, right: Jq)
   case Or(left: Jq, right: Jq)
