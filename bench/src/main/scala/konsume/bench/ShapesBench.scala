@@ -35,7 +35,8 @@ class ShapesBench:
       "iterate",       // .items[] | select(...)
       "recordFields",  // fields of the record, not of the value
       "headers",       // a header, looked up by name
-      "key"            // the key (a string)
+      "key",           // the key (a string)
+      "headersAny"     // every header, on their JSON view
     )
   )
   var program: String = scala.compiletime.uninitialized
@@ -80,5 +81,6 @@ object ShapesBench:
     "iterate"       -> ".items[] | select(. > 50)",
     "recordFields"  -> "select(partition == 0 and offset >= 5000)",
     "headers"       -> """select(headers.trace == "t-1")""",
-    "key"           -> """select(key | startswith("key-1"))"""
+    "key"           -> """select(key | startswith("key-1"))""",
+    "headersAny"    -> """select(headers_all | any(.key == "trace" and .value == "t-1"))"""
   )

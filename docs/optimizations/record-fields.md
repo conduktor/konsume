@@ -95,3 +95,19 @@ encoding it).
 Measured (`bench/compare.sh`, `20261201-1308-94c9429-dirty` → `20261201-1320-053cd6d-dirty`: no
 regression): `select(key | startswith("key-1"))`, a string key, 190 µs on Avro, 829 µs on JSON,
 18 to 34 B per record (the `JString` of the key; `startswith` on its JSON view).
+
+## Filters on every header
+
+With `headers_all`, `[...]`, `keys`, `has`, `contains`, `any`, `all`, the filters of console-plus
+on every header are jq programs: `select(headers | keys | any(startswith("x-")))`,
+`select(headers_all | any(.key == "trace" and .value == "t-1"))`.
+
+Measured (`20261201-1502-5ac146d-dirty`): `headersAny`, the second one, 1 923 µs on Avro,
+2 740 µs on JSON, 987 B per record: the JSON view of every header is built for each record (an
+object per header, its strings), then `any` runs on it. A fast path walking the record's headers
+in place (names compared as strings, values as bytes) would remove most of it: not done yet.
+
+`key` (`select(key | startswith("key-1"))`) allocates 17.7 or 49.7 B per record depending on the
+fork (183 or 326 µs on Avro): the JIT removes two small objects or not, from one run to the next
+(4 forks run alone: two of each). Seen before on JSON (`20261201-1320-053cd6d-dirty`). Matching
+the key's bytes in place, as for strings of the payload, would make it 0 every time.
