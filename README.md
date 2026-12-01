@@ -203,3 +203,9 @@ events read from the earliest offset to the latest, 10 runs each, alternating, e
 
 A search is twice as fast end to end. When a quarter of the topic is sent, sending it (each record deserialized, turned into
 its DTO, written to the websocket) is most of the time for both.
+
+Many consumes at once (1 to 50 sessions on the same instance, the same topic and filter): konsume allocates 5.2 times less, uses
+2.7 times less CPU and is twice as fast at every step. It does not lower the peak heap: from 25 sessions on, the heap is full of the
+records the Kafka consumers have fetched and not yet processed (30 to 40 MB per session, the same for both, nothing of konsume, a JFR
+recording shows), so the consumers' memory, not the filter, sets how many consumes an instance holds. Details in console-plus's
+`modules/consumer-bench/README.md`.
