@@ -43,6 +43,7 @@ private[planned] object Syntax:
       case Jq.StartsWith(x)    => iterated(x, in)
       case Jq.EndsWith(x)      => iterated(x, in)
       case Jq.Identity | Jq.Literal(_) | Jq.Empty | Jq.Not | Jq.Length | Jq.RecordValue(_) => Nil
+      case Jq.Collect(e)       => iterated(e, in)
     // a field of the record (`headers_all[]`) is not in the payload: iterated on its JSON view
     iterated(program, Some(Nil)).filter(p => !p.headOption.exists(_.isInstanceOf[Step.Of]))
       .groupBy(identity).collect { case (a, uses) if uses.size == 1 => a }.toSet
@@ -60,7 +61,7 @@ private[planned] object Syntax:
 
   def singleOutput(p: Jq): Boolean = p match
     case Jq.Iterate(_) | Jq.Select(_) | Jq.Empty                       => false
-    case Jq.Identity | Jq.Literal(_) | Jq.Not | Jq.Length | Jq.RecordValue(_) => true
+    case Jq.Identity | Jq.Literal(_) | Jq.Not | Jq.Length | Jq.RecordValue(_) | Jq.Collect(_) => true
     case Jq.Field(t, _)                                                 => singleOutput(t)
     case Jq.Index(t, _)                                                 => singleOutput(t)
     case Jq.Pipe(l, r)                                                  => singleOutput(l) && singleOutput(r)

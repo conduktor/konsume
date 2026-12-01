@@ -42,6 +42,10 @@ object Interpreter:
     case Jq.StartsWith(p) => eval(p, input, env)(s => k(Runtime.bool(Runtime.startsWith(input, s))))
     case Jq.EndsWith(s)   => eval(s, input, env)(x => k(Runtime.bool(Runtime.endsWith(input, x))))
     case Jq.RecordValue(f) => k(env(f))
+    case Jq.Collect(e) =>
+      val out = Vector.newBuilder[Json]
+      eval(e, input, env)(out += _)
+      k(Json.fromValues(out.result()))
 
   def all(program: Jq, input: Json): Vector[Json] = all(program, input, RecordEnv.detached(input))
 

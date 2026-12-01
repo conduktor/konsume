@@ -28,6 +28,12 @@ class ParserSuite extends munit.FunSuite:
     assert(Parser.parse("schemaId").isLeft)
   }
 
+  test("array construction") {
+    ok("[]", Literal(Json.arr()))
+    ok("[.a[]]", Collect(Iterate(Field(Identity, "a"))))
+    ok("[.a][0]", Index(Collect(Field(Identity, "a")), 0))
+  }
+
   test("literals") {
     ok("42", Literal(Json.fromLong(42)))
     ok("-1.5", Literal(Json.fromDoubleOrNull(-1.5)))

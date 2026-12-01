@@ -86,6 +86,17 @@ final class Program(penv: Map[Path, PVal], walks: Map[Path, Walk]):
     // the value of the record, wherever it is used: the root of the payload
     case Jq.RecordValue(konsume.jq.RecordField.Value) => (f, _) => k(f, Root)
     case Jq.RecordValue(_)                            => atPath(staticPath(p, in).get, k)
+    case Jq.Collect(e) =>
+      // the array being built in register `acc`, saved around a run: `e` may run this node again
+      val acc = register()
+      val en  = node(e, in, (f, x) => f.regs(acc).asInstanceOf[scala.collection.mutable.Builder[Json, Vector[Json]]] += json(x, f))
+      (f, v) =>
+        val outer = f.regs(acc)
+        val b     = Vector.newBuilder[Json]
+        f.regs(acc) = b
+        en(f, v)
+        f.regs(acc) = outer
+        k(f, Json.fromValues(b.result()))
     case Jq.Empty      => (_, _) => ()
     case Jq.Not        => (f, v) => k(f, Runtime.bool(!Runtime.truthy(json(v, f))))
     case Jq.Length =>

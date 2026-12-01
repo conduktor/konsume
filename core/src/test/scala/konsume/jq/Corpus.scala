@@ -55,7 +55,10 @@ object Corpus:
     ".tags == .items",
     "empty",
     "select(.items[] == 5 and .country == \"FR\")",
-    "(.items[] > 1) and (.items[] > 2)"
+    "(.items[] > 1) and (.items[] > 2)",
+    // array construction
+    "[]", "[.items[]]", "[.items[] | select(. > 1)]", "[.name]", "[.missing]", "[.items[]] | length", "[.tags[]][0]",
+    "[.items[] | [.]]", "[empty]", "[.a.b]", "select([.items[] | select(. > 1)] | length > 1)", "select([.items[]] == [.items[]])", "[.[]]", "[.items[]] | .[1]"
   )
 
   val inputs: List[Json] = List(

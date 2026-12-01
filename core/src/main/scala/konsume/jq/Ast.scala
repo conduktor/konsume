@@ -74,3 +74,5 @@ enum Jq:
   case StartsWith(prefix: Jq)
   case EndsWith(suffix: Jq)
   case RecordValue(field: RecordField)
+  /** `[e]`: the outputs of `e` in an array */
+  case Collect(e: Jq)

@@ -14,7 +14,7 @@ final case class ParseError(message: String, position: Int)
   * cmp     := postfix (('=='|'!='|'<'|'<='|'>'|'>=') postfix)?
   * postfix := primary suffix*
   * suffix  := '.' name | '[' ']' | '[' int ']' | '[' string ']' | '.' '[' ... ']'
-  * primary := '.' name? | '.' '[' ... ']' | literal | '(' pipe ')' | builtin
+  * primary := '.' name? | '.' '[' ... ']' | literal | '(' pipe ')' | '[' pipe? ']' | builtin
   * builtin := ... | 'value' | 'topic' | 'partition' | 'offset' | 'timestamp' | 'size' | 'schema_id'
   * }}}
   */
@@ -116,6 +116,13 @@ object Parser:
         val e = pipe()
         expect(RParen)
         e
+      case LBracket =>
+        advance()
+        if accept(RBracket) then Jq.Literal(Json.arr())
+        else
+          val e = pipe()
+          expect(RBracket)
+          Jq.Collect(e)
       case Ident(id) =>
         advance()
         builtin(id)
