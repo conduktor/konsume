@@ -170,3 +170,36 @@ JSON view is built.
 
 `MemoryProbe` (bench) reports the memory an engine keeps: with 1 000 distinct programs alive,
 the planned engine keeps ~1 KiB of heap each and loads no class.
+
+### Against console-plus's consume
+
+konsume in console-plus (branch `konsume-consume-endpoint`, a local worktree, not pushed): a twin of the consume endpoint,
+`/consume-jq`, whose records are filtered by konsume on their raw bytes, through `Pipeline.forRecords` on the client's
+`ConsumerRecord`s; everything else (permissions, consumer, limits, stats, audit) is console-plus's. The benchmarks and their
+results are in its `modules/consumer-bench`.
+
+The filter step alone (`ConsumeService.applyFilter`), JMH, 10 000 records in memory: a chunk filtered, then the records kept
+deserialized as they are when shown; ms per chunk, bytes allocated per record:
+
+| Filter (records kept) | console-plus | konsume | |
+|---|---|---|---|
+| `.user.age > 30`, JSON (61 %) | 13.5 ms, 5.3 KB | 6.1 ms, 1.9 KB | x2.2 |
+| `.user.age > 30`, Avro | 19.0 ms, 7.8 KB | 8.2 ms, 3.4 KB | x2.3 |
+| `.name` starts with `jo`, JSON (50 %) | 14.0 ms, 5.1 KB | 4.9 ms, 1.6 KB | x2.8 |
+| `.name` starts with `jo`, Avro | 18.3 ms, 7.5 KB | 7.3 ms, 2.8 KB | x2.5 |
+| `.user.country == "FR"`, JSON (25 %) | 13.6 ms, 5.1 KB | 3.1 ms, 0.8 KB | x4.4 |
+| `.user.country == "FR"`, Avro | 18.3 ms, 7.6 KB | 3.5 ms, 1.4 KB | x5.2 |
+
+console-plus deserializes every record, whatever the filter; konsume only the records kept: the more selective the filter,
+the larger the gain.
+
+End to end, endpoint against endpoint, on a console built from the branch (run with platform-build): a topic of 300 000 JSON
+events read from the earliest offset to the latest, 10 runs each, alternating, each timed until the websocket closes:
+
+| Filter | Records sent | `/consume` | `/consume-jq` | |
+|---|---|---|---|---|
+| `.user.age == 42` | 3 724 (1.2 %) | 1 443 ms | 766 ms | x1.9 |
+| `.user.country == "FR"` | 74 944 (25 %) | 2 716 ms | 2 558 ms | x1.06 |
+
+A search is twice as fast end to end. When a quarter of the topic is sent, sending it (each record deserialized, turned into
+its DTO, written to the websocket) is most of the time for both.
