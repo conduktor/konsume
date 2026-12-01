@@ -1,6 +1,6 @@
 ThisBuild / scalaVersion := "3.8.4"
 ThisBuild / organization := "io.konsume"
-ThisBuild / version      := "0.1.0-SNAPSHOT"
+ThisBuild / version      := "0.1.0-alpha.1"
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-Wunused:all")
 
 val circeVersion = "0.14.15"
