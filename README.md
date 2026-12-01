@@ -28,7 +28,7 @@ Each jq output gives one record (same metadata and key, value = the output): `se
 ## Supported jq
 
 `.`, `.a`, `."a"`, `.["a"]`, `.[0]`, `.[-1]`, `.[]`, `|`, `,`, `and`, `or`, `not`, `==`, `!=`, `<`, `<=`,
-`>`, `>=`, `select`, `empty`, `length`, `keys`, `has`, `contains`, `any`, `all` (0, 1 or 2 arguments), `test`, `startswith`, `endswith`, `[...]`, literals
+`>`, `>=`, `select`, `empty`, `length`, `keys`, `has`, `contains`, `any`, `all` (0, 1 or 2 arguments), `test`, `startswith`, `endswith`, `[...]`, `{...}` (`{a}`, `{a: v}`, `{"a b": v}`, `{(k): v}`), literals
 (numbers, strings, `true`, `false`, `null`).
 
 The fields of the record, as builtins without argument (not in jq): `value` (the record's value,

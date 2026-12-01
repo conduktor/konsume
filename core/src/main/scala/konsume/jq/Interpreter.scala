@@ -50,6 +50,12 @@ object Interpreter:
     case Jq.StartsWith(p) => eval(p, input, env)(s => k(Runtime.bool(Runtime.startsWith(input, s))))
     case Jq.EndsWith(s)   => eval(s, input, env)(x => k(Runtime.bool(Runtime.endsWith(input, x))))
     case Jq.RecordValue(f) => k(env(f))
+    case Jq.Construct(entries) =>
+      def build(es: List[(Jq, Jq)], fields: List[(String, Json)]): Unit = es match
+        case Nil => k(Json.fromFields(fields.reverse)) // a key seen twice: its first place, its last value
+        case (kq, vq) :: rest =>
+          eval(kq, input, env)(kj => { val key = Runtime.objectKey(kj); eval(vq, input, env)(v => build(rest, (key, v) :: fields)) })
+      build(entries, Nil)
     case Jq.Collect(e) =>
       val out = Vector.newBuilder[Json]
       eval(e, input, env)(out += _)

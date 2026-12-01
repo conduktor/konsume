@@ -86,6 +86,18 @@ final class Program(penv: Map[Path, PVal], walks: Map[Path, Walk]):
     // the value of the record, wherever it is used: the root of the payload
     case Jq.RecordValue(konsume.jq.RecordField.Value) => (f, _) => k(f, Root)
     case Jq.RecordValue(_)                            => atPath(staticPath(p, in).get, k)
+    case Jq.Construct(entries) =>
+      // a chain: the key of an entry, then its value, then the next entry, each in its register;
+      // the last one builds the object. Each runs on the input (register `input`).
+      val input = register()
+      val kvs   = entries.map(_ => (register(), register()))
+      val last: Sink = (f, _) =>
+        k(f, Json.fromFields(kvs.map((kr, vr) => f.regs(kr).asInstanceOf[String] -> f.regs(vr).asInstanceOf[Json])))
+      val chain = entries.zip(kvs).foldRight(last) { case (((kq, vq), (kr, vr)), next) =>
+        val vn = node(vq, in, (f, x) => { f.regs(vr) = json(x, f); next(f, f.regs(input)) })
+        node(kq, in, (f, x) => { f.regs(kr) = Runtime.objectKey(json(x, f)); vn(f, f.regs(input)) })
+      }
+      (f, v) => { f.regs(input) = v; chain(f, v) }
     case Jq.Collect(e) =>
       // the array being built in register `acc`, saved around a run: `e` may run this node again
       val acc = register()

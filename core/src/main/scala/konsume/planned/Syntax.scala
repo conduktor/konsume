@@ -45,6 +45,7 @@ private[planned] object Syntax:
       case Jq.Identity | Jq.Literal(_) | Jq.Empty | Jq.Not | Jq.Length | Jq.Keys | Jq.RecordValue(_) => Nil
       case Jq.Collect(e)       => iterated(e, in)
       case Jq.Comma(l, r)      => iterated(l, in) ++ iterated(r, in)
+      case Jq.Construct(es)    => es.flatMap((k, v) => iterated(k, in) ++ iterated(v, in))
       case Jq.Has(x)           => iterated(x, in)
       case Jq.Contains(x)      => iterated(x, in)
       case Jq.Any(g, c)        => iterated(g, in) ++ iterated(c, pathOf(g, in, all))
@@ -78,5 +79,6 @@ private[planned] object Syntax:
     case Jq.StartsWith(x)                                               => singleOutput(x)
     case Jq.EndsWith(x)                                                 => singleOutput(x)
     case Jq.Has(x)                                                      => singleOutput(x)
+    case Jq.Construct(es)                                               => es.forall((k, v) => singleOutput(k) && singleOutput(v))
     case Jq.Contains(x)                                                 => singleOutput(x)
     case Jq.Any(_, _) | Jq.All(_, _)                                    => true

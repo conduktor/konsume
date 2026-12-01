@@ -33,3 +33,15 @@ class JqDifferentialSuite extends munit.FunSuite:
         assert(same, s"input ${input.noSpaces}: jq=${expected.map(_.map(_.noSpaces))} konsume=${actual.map(_.map(_.noSpaces))}")
       }
     }
+
+  // compared by meaning above: the order of the keys of the objects built is checked here, as text
+  for program <- Corpus.programs if program.contains("{") do
+    test(s"objects built, keys in jq's order: $program") {
+      assume(jqAvailable, "jq is not installed")
+      val ast = Parser.parse(program).fold(throw _, identity)
+      Corpus.inputs.foreach { input =>
+        val expected = realJq(program, input).map(_.map(_.noSpaces))
+        val actual   = Corpus.interpret(ast, input).map(_.map(_.noSpaces))
+        assertEquals(actual, expected, s"input ${input.noSpaces}")
+      }
+    }

@@ -42,6 +42,17 @@ class ParserSuite extends munit.FunSuite:
     ok("1, 2, 3", Comma(Comma(Literal(Json.fromLong(1)), Literal(Json.fromLong(2))), Literal(Json.fromLong(3))))
   }
 
+  test("objects") {
+    def lit(s: String) = Literal(Json.fromString(s))
+    ok("{}", Construct(Nil))
+    ok("{a}", Construct(List(lit("a") -> Field(Identity, "a"))))
+    ok("""{a: 1, "b c": .x | .y, (.k): .v,}""", Construct(List(
+      lit("a") -> Literal(Json.fromLong(1)), lit("b c") -> Pipe(Field(Identity, "x"), Field(Identity, "y")),
+      Field(Identity, "k") -> Field(Identity, "v"))))
+    assert(Parser.parse("{a: .x == 1}").isLeft) // as in jq: parentheses needed
+    assert(Parser.parse("{1: 2}").isLeft)
+  }
+
   test("array construction") {
     ok("[]", Literal(Json.arr()))
     ok("[.a[]]", Collect(Iterate(Field(Identity, "a"))))

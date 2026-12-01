@@ -193,6 +193,10 @@ object Runtime:
       b.asObject.get.toIterable.forall((k, y) => ao(k).exists(x => containsIn(x, y)))
     else compare(a, b) == 0
 
+  /** A key of an object being built: a string. */
+  def objectKey(j: Json): String =
+    j.asString.getOrElse(throw JqError(s"Cannot use ${typeName(j)} (${j.noSpaces}) as object key"))
+
   def string(j: Json, function: String): String =
     val s = j.asString
     if s.isDefined then s.get

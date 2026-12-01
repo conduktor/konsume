@@ -85,3 +85,7 @@ enum Jq:
   case RecordValue(field: RecordField)
   /** `[e]`: the outputs of `e` in an array */
   case Collect(e: Jq)
+  /** `{k: v, ...}`: an object for each combination of the outputs of its keys and values, the
+    * first entry varying slowest; a key seen twice keeps its first place and its last value
+    */
+  case Construct(entries: List[(Jq, Jq)])

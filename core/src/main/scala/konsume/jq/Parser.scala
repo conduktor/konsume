@@ -15,7 +15,10 @@ final case class ParseError(message: String, position: Int)
   * cmp     := postfix (('=='|'!='|'<'|'<='|'>'|'>=') postfix)?
   * postfix := primary suffix*
   * suffix  := '.' name | '[' ']' | '[' int ']' | '[' string ']' | '.' '[' ... ']'
-  * primary := '.' name? | '.' '[' ... ']' | literal | '(' pipe ')' | '[' pipe? ']' | builtin
+  * primary := '.' name? | '.' '[' ... ']' | literal | '(' pipe ')' | '[' pipe? ']' | object | builtin
+  * object  := '{' (entry (',' entry)* ','?)? '}'
+  * entry   := (name | string) (':' value)? | '(' pipe ')' ':' value     -- `{a}` is `{a: .a}`
+  * value   := postfix ('|' value)?
   * builtin := ... | 'value' | 'topic' | 'partition' | 'offset' | 'timestamp' | 'size' | 'schema_id'
   * }}}
   */
@@ -26,7 +29,7 @@ object Parser:
     catch case e: ParseError => Left(e)
 
   private enum Token:
-    case Dot, LBracket, RBracket, LParen, RParen, Pipe, Semi, Comma, Eof
+    case Dot, LBracket, RBracket, LParen, RParen, LBrace, RBrace, Colon, Pipe, Semi, Comma, Eof
     case Op(op: CmpOp)
     case Ident(name: String)
     case Str(value: String)
@@ -122,6 +125,9 @@ object Parser:
         val e = pipe()
         expect(RParen)
         e
+      case LBrace =>
+        advance()
+        objectEntries()
       case LBracket =>
         advance()
         if accept(RBracket) then Jq.Literal(Json.arr())
@@ -169,6 +175,37 @@ object Parser:
       expect(RParen)
       e
 
+    /** After `{`: the entries, up to `}`. */
+    private def objectEntries(): Jq =
+      val entries = List.newBuilder[(Jq, Jq)]
+      var more    = !accept(RBrace)
+      while more do
+        val entry = current match
+          case Ident(n) =>
+            advance()
+            Jq.Literal(Json.fromString(n)) -> (if accept(Colon) then objectValue() else Jq.Field(Jq.Identity, n))
+          case Str(s) =>
+            advance()
+            Jq.Literal(Json.fromString(s)) -> (if accept(Colon) then objectValue() else Jq.Field(Jq.Identity, s))
+          case LParen =>
+            advance()
+            val key = pipe()
+            expect(RParen)
+            expect(Colon)
+            key -> objectValue()
+          case t => fail(s"unexpected $t in an object")
+        entries += entry
+        if accept(Comma) then more = !accept(RBrace) // a comma may end the object
+        else
+          expect(RBrace)
+          more = false
+      Jq.Construct(entries.result())
+
+    /** The value of an entry: terms and pipes only, as in jq (`{a: (.x == 1)}` needs parentheses). */
+    private def objectValue(): Jq =
+      val left = postfix()
+      if accept(Pipe) then Jq.Pipe(left, objectValue()) else left
+
     /** `(a; b; ...)` */
     private def arguments(): List[Jq] =
       expect(LParen)
@@ -210,6 +247,9 @@ object Parser:
         case '|' => Pipe
         case ';' => Semi
         case ',' => Comma
+        case '{' => LBrace
+        case '}' => RBrace
+        case ':' => Colon
         case '"' => string()
         case '=' if peek('=') => pos += 1; Op(CmpOp.Eq)
         case '!' if peek('=') => pos += 1; Op(CmpOp.Neq)

@@ -83,7 +83,13 @@ object Corpus:
     ".name, .age", ".items[], .name", "[.name, .age]", ".tags | contains([\"a\", \"b\"])", "select(.country == (\"FR\", \"US\"))",
     "(.name, .age) | length", ".items[], .tags[]", ".name, .name", "1, empty, 2", "(1, 2), 3", "[.items[], .age]",
     "select(.missing, .age)", "[.items[] | (., .)]", ".items[] | (. , 10) | select(. > 2)", "any(.items[], .age; . > 40)",
-    "[.age, .score] | any(. > 2)", ".name, (.items | length), .tags[0]", "select((.age, .score) > 20)"
+    "[.age, .score] | any(. > 2)", ".name, (.items | length), .tags[0]", "select((.age, .score) > 20)",
+    // objects
+    "{}", "{name}", "{name, age}", "{n: .name, a: .age}", "{\"a b\": .name}", "{\"name\"}", "{(.name): 1}", "{(.age): 1}",
+    "{a: 1, b: 2, a: 3}", "{a: .items[]}", "{a: .items[], b: .tags[]}", "{a: (1, 2), b: (3, 4)}", "{(\"x\", \"y\"): (1, 2)}",
+    "{a: .items | length}", "{a: (.age > 18)}", "{a: {b: .name}}", "[{a: 1}, {b: .name}]", "{a: 1,}", "{true: 1, and: 2, select: 3}",
+    "{a: .missing.x}", "{a: .name.x}", "{name} | .name", "select({a: .age} | .a > 18)", "{a: empty}", "{a: .items[] | select(. > 1)}",
+    ".items[] | {v: ., n: 1}", "{user, items: [.items[] | select(. > 1)]}", "{(.country): .name}"
   )
 
   val inputs: List[Json] = List(
