@@ -24,6 +24,26 @@ compare results of the same machine.
 large payloads (see [the trial](optimizations/json-parsers.md)). Its results go to
 `bench/results/parsers/`, apart: `bench/compare.sh` does not mix them with those of `bench/run.sh`.
 
+## Changes of the data
+
+Results are compared on the same data. When the data changes, the results before and after it are
+not comparable, and `bench/compare.sh` across the change reports differences that are not the
+code's.
+
+| From | Change | Effect, code unchanged |
+|---|---|---|
+| `20261130-2043-53bd0fe-dirty` | a `score` double in the events | every number moves (larger records) |
+| `20261130-2102-8599beb-dirty` | a 16-byte `id` in the events | every number moves |
+| `20261201-1443-b30c796-dirty` | each record has its own two headers, as a Kafka client gives them | the fastest Avro programs **10 to 19 % slower** (`project`, `projectNum`, `prefix`, `index`...), JSON within a few % |
+
+The last one is not a regression: the headers are allocated between the records, which spreads
+the 10k records and their values over about 3 times more memory. An Avro program spends about
+25 ns per record, where a cache miss shows; a JSON one about 130 ns, where it does not. The same
+code with records side by side (no headers, or 4 header vectors shared by all the records) was as
+fast as before (`20261201-1258-94c9429-dirty-undone`, `20261201-1320-053cd6d-dirty`). Records
+with their own headers are closer to what a consumer gets: they stay. Compare the changes after it
+with `20261201-1443-b30c796-dirty` or later.
+
 ## Compare
 
 ```
