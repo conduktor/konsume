@@ -29,6 +29,12 @@ object Headers:
   def json(headers: Vector[(String, Array[Byte])]): Json =
     Json.fromFields(headers.map((name, value) => name -> this.value(value)))
 
+  /** All the headers, in order, a name seen several times as many times (`headers_all`): an array
+    * of `{"key": name, "value": value}`.
+    */
+  def all(headers: Vector[(String, Array[Byte])]): Json =
+    Json.fromValues(headers.map((name, value) => Json.obj("key" -> Json.fromString(name), "value" -> this.value(value))))
+
   /** The value of the last header named `name`, null if there is none. */
   def get(headers: Vector[(String, Array[Byte])], name: String): Json =
     var i = headers.length - 1

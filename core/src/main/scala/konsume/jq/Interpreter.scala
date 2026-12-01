@@ -80,6 +80,7 @@ final case class RecordEnv(
     case RecordField.Size      => size
     case RecordField.SchemaId  => schemaId
     case RecordField.Headers   => konsume.Headers.json(headers)
+    case RecordField.HeadersAll => konsume.Headers.all(headers)
     case RecordField.Key       => key()
     case RecordField.KeySize   => keySize
 

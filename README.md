@@ -36,7 +36,8 @@ wherever it is used: `.` is the value only at the start of the program), `topic`
 `offset`, `timestamp` (milliseconds), `size` (bytes of the value as consumed, a Confluent header
 included), `schema_id` (the writer schema of an Avro value, `null` for JSON), `headers` (an
 object: the last value of a name seen several times; a value as a string when it is UTF-8, in
-base64 otherwise, `null` when null; `Record.headers`), `key` (in `ConsumeConfig.keyFormat`:
+base64 otherwise, `null` when null; `Record.headers`), `headers_all` (every header, in order, a
+name seen several times as many times: `[{"key": …, "value": …}]`), `key` (in `ConsumeConfig.keyFormat`:
 `String` by default, UTF-8 or base64 as header values; `Json`; `Avro`, Confluent-framed, the
 keys' own schema ids), `key_size` (bytes of the key, `null` for a null key). Paths go below them
 as below `.`:

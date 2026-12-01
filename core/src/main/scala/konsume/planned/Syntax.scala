@@ -43,7 +43,9 @@ private[planned] object Syntax:
       case Jq.StartsWith(x)    => iterated(x, in)
       case Jq.EndsWith(x)      => iterated(x, in)
       case Jq.Identity | Jq.Literal(_) | Jq.Empty | Jq.Not | Jq.Length | Jq.RecordValue(_) => Nil
-    iterated(program, Some(Nil)).groupBy(identity).collect { case (a, uses) if uses.size == 1 => a }.toSet
+    // a field of the record (`headers_all[]`) is not in the payload: iterated on its JSON view
+    iterated(program, Some(Nil)).filter(p => !p.headOption.exists(_.isInstanceOf[Step.Of]))
+      .groupBy(identity).collect { case (a, uses) if uses.size == 1 => a }.toSet
 
   /** The path of `p` if it is only made of field accesses: then it can be looked up instead of
     * evaluated (unlike `select(c).a`, whose `select` must run).

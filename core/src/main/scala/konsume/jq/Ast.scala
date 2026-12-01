@@ -45,6 +45,8 @@ enum RecordField(val builtin: String):
     * base64
     */
   case Headers   extends RecordField("headers")
+  /** every header, in order: an array of `{"key": name, "value": value}` */
+  case HeadersAll extends RecordField("headers_all")
   /** in the key format of the pipeline (a string by default) */
   case Key       extends RecordField("key")
   /** the number of bytes of the key, null when it is null */

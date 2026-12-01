@@ -27,7 +27,9 @@ class RecordFieldsSuite extends munit.FunSuite:
     """select(headers.trace == "t2")""", """select(headers.trace | startswith("t"))""", "select(headers.missing == null) | offset",
     """select(headers.trace != null and partition == 1)""", "headers.trace | length", "headers[0]", "headers.trace.x",
     "select(headers.trace == .name)", ".items[] | headers.trace", """select(headers.bin == "/w==")""",
-    "key", "key_size", """select(key == "k1")""", """select(key | startswith("k"))""", "select(key_size > 2) | key"
+    "key", "key_size", """select(key == "k1")""", """select(key | startswith("k"))""", "select(key_size > 2) | key",
+    "headers_all", "headers_all[0]", "headers_all[1].value", "headers_all[] | .key", """headers_all[] | select(.key == "trace") | .value""",
+    "headers_all | length", "headers_all.key"
   )
 
   private val docs = List(
@@ -119,6 +121,8 @@ class RecordFieldsSuite extends munit.FunSuite:
     assertEquals(Headers.get(headers(1), "trace"), Json.fromString("t2"))
     assertEquals(Headers.get(headers(1), "nope"), Json.Null)
     assertEquals(Headers.json(Vector.empty).noSpaces, "{}")
+    assertEquals(Headers.all(headers(1)).noSpaces,
+      """[{"key":"trace","value":"t1"},{"key":"trace","value":"t2"},{"key":"bin","value":"/w=="},{"key":"none","value":null}]""")
   }
 
   test("a value alone has no record fields") {

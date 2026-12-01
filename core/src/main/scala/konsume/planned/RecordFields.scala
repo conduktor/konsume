@@ -35,6 +35,10 @@ private[planned] object RecordFields:
         case RecordField.Size      => long(_.bytes.length.toLong)
         case RecordField.SchemaId  => PVal.PStatic(schemaId)
         case RecordField.Headers   => null // below
+        case RecordField.HeadersAll =>
+          val s = slot()
+          fills ::= (f => f.refs(s) = konsume.Headers.all(f.record.headers))
+          PVal.PAny(s)
         case RecordField.Key =>
           val s = slot()
           fills ::= (f => f.refs(s) = key(f.record.key)) // throws DecodeError: the record is skipped
