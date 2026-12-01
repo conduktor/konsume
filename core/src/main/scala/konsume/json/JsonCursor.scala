@@ -78,7 +78,7 @@ final class JsonCursor(var bytes: Array[Byte], var pos: Int):
     var mantissa = 0L
     var digits   = 0 // significant digits in the mantissa, a double is exact up to 15
     var exact    = true
-    def digit(): Unit =
+    inline def digit(): Unit =
       if digits < 15 then
         mantissa = mantissa * 10 + (bytes(pos) - '0')
         if mantissa != 0 then digits += 1
@@ -183,12 +183,12 @@ final class JsonCursor(var bytes: Array[Byte], var pos: Int):
     var depth = 0
     var inObject = 0L // bit d: is the container at depth d an object (else an array)
     var deep: scala.Array[Boolean] = null // beyond 64 levels
-    def setTop(isObject: Boolean): Unit =
+    inline def setTop(isObject: Boolean): Unit =
       if depth < 64 then inObject = if isObject then inObject | (1L << depth) else inObject & ~(1L << depth)
       else
         if deep == null || deep.length <= depth then deep = java.util.Arrays.copyOf(if deep == null then new scala.Array[Boolean](128) else deep, depth * 2 + 2)
         deep(depth) = isObject
-    def topIsObject: Boolean =
+    inline def topIsObject: Boolean =
       val d = depth - 1
       if d < 64 then (inObject & (1L << d)) != 0 else deep(d)
 

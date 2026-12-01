@@ -68,8 +68,30 @@ that replaced it, and `bench/compare.sh` (`20261121-2244-b1e6163-dirty` →
 of a short intrinsic (`Arrays.fill` on twenty longs) in a sampled profile is not what removing it
 saves.
 
-## Lesson
+## 4. `JsonCursor.skipValue`: three boxes per skipped value
+
+Adding a 16-byte `id` to the bench events (a base64 string in JSON) made every JSON program
+allocate about 224 B more per record, even those that never read `id` (`compare2`: 0 → 224 B).
+`bench/profile.sh compare2 Json`: all of it in `skipValue`, an `IntRef`, a `LongRef` and an
+`ObjectRef` per call.
+
+`skipValue` keeps its state in local variables (`depth`, `inObject`, `deep`) read and written by
+two local functions (`setTop`, `topIsObject`). A local function cannot change a local variable of
+its method: Scala boxes each one on the heap, shared by both. The JIT removed the boxes as long as
+it inlined the local functions and saw the boxes did not escape; with the new field it no longer
+did (likely a different inlining decision; not checked in the JIT's logs). Before, it was free by
+luck.
+
+Now `inline def`: the Scala 3 compiler copies their code into `skipValue`, there is no local
+function left, so no box, whatever the JIT does. The same for `digit()` in `readNumber`. `javap`
+shows no `Ref.create` left in `JsonCursor`.
+
+Measured (`bench/compare.sh`, `20261130-2111-8599beb-dirty` → `20261201-0907-8dc01ea-dirty`):
+every JSON program back to its floor (`compare2` 224 → 0 B, `.user.country` 365 → 85 B,
+`.user` 388 → 108 B), and 6 to 19 % faster; Avro within the noise.
+
 
 When an allocation does not match what the code should do, profile before guessing: the cause was
-in code written long before, and its cost depended on the JIT. And measure the change itself: a
+in code written long before, and its cost depended on the JIT (twice: `skipValue`'s boxes too). A
+local function that writes a local variable allocates unless the JIT saves it: make it `inline`. And measure the change itself: a
 profile says where time is spent, not how much a change will save.
