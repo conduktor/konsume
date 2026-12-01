@@ -35,12 +35,14 @@ object Planned:
     *   (`partition`...) get the next ones, see [[RecordFields]]
     * @param schemaId
     *   the value of `schema_id` for this program
+    * @param key
+    *   the JSON view of a record's key, for `key` (throws `DecodeError`)
     * @param newFrame
     *   a frame with this number of slots and of registers
     */
   def build[F <: Frame](program: Jq, penv: Map[Path, PVal], walks: Map[Path, Walk], slots: Int, schemaId: Json,
-      newFrame: (Int, Int) => F)(read: F => Unit): Fn =
-    val fields = RecordFields.plan(Demand.ofRecord(program), slots, schemaId)
+      key: Any => Json, newFrame: (Int, Int) => F)(read: F => Unit): Fn =
+    val fields = RecordFields.plan(Demand.ofRecord(program), slots, schemaId, key)
     val p      = Program(penv ++ fields.penv, walks)
     val run    = p.node(program, Some(Nil), p.emit)
     val regs   = p.registers

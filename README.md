@@ -36,14 +36,21 @@ wherever it is used: `.` is the value only at the start of the program), `topic`
 `offset`, `timestamp` (milliseconds), `size` (bytes of the value as consumed, a Confluent header
 included), `schema_id` (the writer schema of an Avro value, `null` for JSON), `headers` (an
 object: the last value of a name seen several times; a value as a string when it is UTF-8, in
-base64 otherwise, `null` when null; `Record.headers`). Paths go below them as below `.`:
+base64 otherwise, `null` when null; `Record.headers`), `key` (in `ConsumeConfig.keyFormat`:
+`String` by default, UTF-8 or base64 as header values; `Json`; `Avro`, Confluent-framed, the
+keys' own schema ids), `key_size` (bytes of the key, `null` for a null key). Paths go below them
+as below `.`:
 
 ```jq
 select(partition == 3 and offset > 1000)
 .items[] | select(. > value.threshold)
 select(schema_id == 12) | .user
 select(headers.traceId == "abc")
+select(key.tenant == "acme")      # keyFormat = KeyFormat.Json
 ```
+
+A record whose key the program reads and cannot be decoded is skipped, by both engines, whatever
+the program would have done before reading it (the key is decoded before the program runs).
 
 The planned engine reads them from the record into slots, only when the program uses them:
 `select(partition == 3)` reads nothing of an Avro payload; a JSON payload is still looked through

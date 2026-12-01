@@ -45,6 +45,10 @@ enum RecordField(val builtin: String):
     * base64
     */
   case Headers   extends RecordField("headers")
+  /** in the key format of the pipeline (a string by default) */
+  case Key       extends RecordField("key")
+  /** the number of bytes of the key, null when it is null */
+  case KeySize   extends RecordField("key_size")
 
 object RecordField:
   val byBuiltin: Map[String, RecordField] = values.map(f => f.builtin -> f).toMap

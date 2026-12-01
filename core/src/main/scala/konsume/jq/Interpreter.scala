@@ -65,7 +65,10 @@ final case class RecordEnv(
     timestamp: Long,
     size: Json,
     schemaId: Json,
-    headers: Vector[(String, Array[Byte])] = Vector.empty
+    headers: Vector[(String, Array[Byte])] = Vector.empty,
+    /** the key decoded, when the program uses it: see `Pipeline` */
+    key: () => Json = () => Json.Null,
+    keySize: Json = Json.Null
 ):
   def apply(field: RecordField): Json = field match
     case RecordField.Value     => value
@@ -77,6 +80,8 @@ final case class RecordEnv(
     case RecordField.Size      => size
     case RecordField.SchemaId  => schemaId
     case RecordField.Headers   => konsume.Headers.json(headers)
+    case RecordField.Key       => key()
+    case RecordField.KeySize   => keySize
 
 object RecordEnv:
   /** A value outside a record: only `value` is defined. */

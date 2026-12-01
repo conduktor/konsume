@@ -30,7 +30,9 @@ final case class ConsumeConfig(
     valueFormat: PayloadFormat = PayloadFormat.Json,
     /** A jq program applied to each record value; one output record per jq output. */
     jq: Option[String] = None,
-    engine: Engine = Engine.Planned
+    engine: Engine = Engine.Planned,
+    /** How keys are decoded for the `key` builtin. */
+    keyFormat: KeyFormat = KeyFormat.String
 )
 
 /** The pure part of a consumer: a batch of polled records in, the records to emit out. */
@@ -62,12 +64,13 @@ object Pipeline:
       case None => Right(identity)
       case Some(source) =>
         Parser.parse(source).map { program =>
+          val key = Keys.decoder(config.keyFormat, schemas)
           (config.valueFormat, config.engine) match
-            case (PayloadFormat.Avro, Engine.Planned) => avroPlanned(program, schemas)
-            case (PayloadFormat.Json, Engine.Planned) => jsonPlanned(program)
-            case (PayloadFormat.Json, Engine.Interpreted) => decodeThenRun(JsonDecoder, program, _ => Json.Null)
+            case (PayloadFormat.Avro, Engine.Planned) => avroPlanned(program, schemas, key)
+            case (PayloadFormat.Json, Engine.Planned) => jsonPlanned(program, key)
+            case (PayloadFormat.Json, Engine.Interpreted) => decodeThenRun(JsonDecoder, program, _ => Json.Null, key)
             case (PayloadFormat.Avro, Engine.Interpreted) =>
-              decodeThenRun(AvroDecoder(schemas), program, b => Json.fromInt(Confluent.schemaId(b)))
+              decodeThenRun(AvroDecoder(schemas), program, b => Json.fromInt(Confluent.schemaId(b)), key)
         }
 
   /** Decodes each value to JSON, then runs `jq` on it. */
@@ -90,23 +93,32 @@ object Pipeline:
 
   /** Decodes each value to JSON, then runs `program` on it, the record's fields given to the
     * program from the record and its bytes (`size`, `schema_id`).
+    *
+    * The key, when the program reads it (`planned.Demand`), is decoded before the program runs,
+    * as the planned engine does: a record whose key cannot be decoded is skipped, whatever the
+    * program would have done before reading it.
     */
-  private def decodeThenRun[K](decoder: Decoder, program: Jq, schemaId: Array[Byte] => Json): Pipeline[K, Array[Byte], K, Array[Byte]] =
+  private def decodeThenRun[K](decoder: Decoder, program: Jq, schemaId: Array[Byte] => Json, keyJson: Any => Json)
+      : Pipeline[K, Array[Byte], K, Array[Byte]] =
+    val readsKey = planned.Demand.ofRecord(program).contains(jq.RecordField.Key)
     batch =>
       val out = ArrayBuffer.empty[Record[K, Array[Byte]]]
       batch.foreach { r =>
-        val decoded =
-          try decoder.decode(r.value)
-          catch case _: DecodeError => null
-        if decoded != null then
-          val env = RecordEnv(decoded, r.topic, r.partition, r.offset, r.timestamp, Json.fromInt(r.value.length), schemaId(r.value), r.headers)
+        try
+          val decoded = decoder.decode(r.value)
+          val key: () => Json =
+            if readsKey then { val k = keyJson(r.key); () => k }
+            else { lazy val k = keyJson(r.key); () => k }
+          val env = RecordEnv(decoded, r.topic, r.partition, r.offset, r.timestamp, Json.fromInt(r.value.length), schemaId(r.value),
+            r.headers, key, Keys.size(r.key))
           try Interpreter.eval(program, decoded, env)(v => out += (if v eq decoded then r else r.copy(value = v.noSpaces.getBytes(UTF_8))))
           catch case _: JqError => () // the record is skipped, outputs already emitted are kept
+        catch case _: DecodeError => () // undecodable value or key
       }
       out
 
-  private def jsonPlanned[K](program: Jq): Pipeline[K, Array[Byte], K, Array[Byte]] =
-    val f = JsonPlanned.compile(program)
+  private def jsonPlanned[K](program: Jq, key: Any => Json): Pipeline[K, Array[Byte], K, Array[Byte]] =
+    val f = JsonPlanned.compile(program, key)
     batch =>
       val out = ArrayBuffer.empty[Record[Any, Array[Byte]]]
       val run = f.local()
@@ -118,7 +130,7 @@ object Pipeline:
       out.asInstanceOf[ArrayBuffer[Record[K, Array[Byte]]]]
 
   /** One program per writer schema id, built on first sight of the id. */
-  private def avroPlanned[K](program: Jq, schemas: Int => Option[Schema]): Pipeline[K, Array[Byte], K, Array[Byte]] =
+  private def avroPlanned[K](program: Jq, schemas: Int => Option[Schema], key: Any => Json): Pipeline[K, Array[Byte], K, Array[Byte]] =
     val bySchemaId = ConcurrentHashMap[Int, planned.Planned.Fn]()
     batch =>
       val out = ArrayBuffer.empty[Record[Any, Array[Byte]]]
@@ -132,7 +144,7 @@ object Pipeline:
             var f = bySchemaId.get(id)
             if f == null then
               val schema = schemas(id).getOrElse(throw DecodeError(s"unknown schema id $id"))
-              f = AvroPlanned.compile(program, schema, id)
+              f = AvroPlanned.compile(program, schema, id, key)
               bySchemaId.put(id, f)
             lastRun = f.local()
             lastId = id
@@ -146,7 +158,8 @@ object Pipeline:
   def interpreted[K](program: Jq): Pipeline[K, Json, K, Json] = batch =>
     val out = ArrayBuffer.empty[Record[K, Json]]
     batch.foreach { record =>
-      val env = RecordEnv(record.value, record.topic, record.partition, record.offset, record.timestamp, Json.Null, Json.Null, record.headers)
+      val env = RecordEnv(record.value, record.topic, record.partition, record.offset, record.timestamp, Json.Null, Json.Null,
+        record.headers, () => Keys.decoder(KeyFormat.String, _ => None)(record.key), Keys.size(record.key))
       try Interpreter.eval(program, record.value, env)(v => out += (if v eq record.value then record else record.copy(value = v)))
       catch case _: JqError => ()
     }

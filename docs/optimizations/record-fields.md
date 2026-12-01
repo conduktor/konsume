@@ -72,3 +72,26 @@ Measured (`20261201-1308-94c9429-dirty`, against `20261201-1229-40dad61-dirty`: 
 The fastest Avro programs (`filter`, `iterate`, `recordFields`) often have their two forks 25 to
 40 % apart, and once 4 times (`filter`: 1 071 and 276 µs): the JIT compiles them differently from
 one run to the next. Read their changes with their error.
+
+## Key
+
+`ConsumeConfig.keyFormat` (`Keys.decoder`): `String` (UTF-8, base64 otherwise, as header values;
+a `String` key as it is), `Json`, `Avro` (Confluent-framed, the keys' own schema ids). `key_size`:
+the bytes of the key, `null` for a null key (a `String` key: its UTF-8 length, counted without
+encoding it).
+
+- In the planned engine, `key` is a `PAny`, decoded by the fill; `key_size` a choice between
+  `null` and a `PLong` (`PChoice` on a slot), nothing allocated.
+- A key that cannot be decoded: the planned engine decodes the key before the program runs, so a
+  record whose key does not decode is skipped. The interpreter must do the same, or
+  `select(.min > 1 or key.n == 1)` would differ (it does not read the key when `.min > 1`): it
+  decodes the key first too when `Demand.ofRecord` says the program reads it.
+- Paths below the key (`key.tenant`) are taken on its JSON view: no reader runs on the key's bytes
+  yet.
+- Tests: JSON keys in bytes (a null one, one not JSON), Avro keys with their own schema id (a null
+  one, one with an unknown id), string keys; 14 programs, among them a short-circuit before the
+  key. Checked to fail with an undecodable key read as null, and with `key_size`'s choice swapped.
+
+Measured (`bench/compare.sh`, `20261201-1308-94c9429-dirty` → `20261201-1320-053cd6d-dirty`: no
+regression): `select(key | startswith("key-1"))`, a string key, 190 µs on Avro, 829 µs on JSON,
+18 to 34 B per record (the `JString` of the key; `startswith` on its JSON view).

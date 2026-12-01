@@ -26,14 +26,14 @@ import scala.collection.mutable.ArrayBuffer
   */
 object JsonPlanned:
 
-  def compile(program: Jq): Planned.Fn =
+  def compile(program: Jq, key: Any => Json = konsume.Keys.decoder(konsume.KeyFormat.String, _ => None)): Planned.Fn =
     val demand = Demand.of(program)
     var slots  = 0
     def slot(): Int = { slots += 1; slots - 1 }
     val root = node(demand, slot)
     val penv = values(root, Nil)
     val n    = slots
-    Planned.build(program, penv, walks(root, Nil), n, Json.Null, (slots, regs) => JsonFrame(slots, regs)) { f =>
+    Planned.build(program, penv, walks(root, Nil), n, Json.Null, key, (slots, regs) => JsonFrame(slots, regs)) { f =>
       java.util.Arrays.fill(f.nums, 0L) // every kind is Null: a key not found is null
       if demand == Demand.empty then f.cur.skipValue() // nothing to read: only where it ends
       else readValue(root, f.cur, f)

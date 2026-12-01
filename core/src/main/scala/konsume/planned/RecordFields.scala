@@ -18,7 +18,7 @@ private[planned] object RecordFields:
     *   the value of `schema_id` for every record of this program: an Avro program is built for
     *   one writer schema, a JSON value has none
     */
-  def plan(used: Map[RecordField, Demand], first: Int, schemaId: Json): Plan =
+  def plan(used: Map[RecordField, Demand], first: Int, schemaId: Json, key: Any => Json): Plan =
     var next  = first
     def slot(): Int = { next += 1; next - 1 }
     var fills = List.empty[Frame => Unit]
@@ -35,6 +35,19 @@ private[planned] object RecordFields:
         case RecordField.Size      => long(_.bytes.length.toLong)
         case RecordField.SchemaId  => PVal.PStatic(schemaId)
         case RecordField.Headers   => null // below
+        case RecordField.Key =>
+          val s = slot()
+          fills ::= (f => f.refs(s) = key(f.record.key)) // throws DecodeError: the record is skipped
+          PVal.PAny(s)
+        case RecordField.KeySize =>
+          // a long, or null for a null key: a choice on slot `isNull`, nothing allocated
+          val (isNull, s) = (slot(), slot())
+          fills ::= { f =>
+            val n = konsume.Keys.length(f.record.key)
+            f.nums(isNull) = if n < 0 then 0L else 1L
+            f.nums(s) = n.toLong
+          }
+          PVal.PChoice(isNull, Vector(PVal.PStatic(Json.Null), PVal.PLong(s)))
         case RecordField.Value     => throw IllegalArgumentException("value is the root of the payload")
       if field == RecordField.Headers then headers(d, () => slot(), fill => fills ::= fill)
       else derived(v, List(Step.Of(field)), d)
