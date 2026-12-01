@@ -135,6 +135,7 @@ object Parser:
       case "not"        => Jq.Not
       case "empty"      => Jq.Empty
       case "length"     => Jq.Length
+      case "keys"       => Jq.Keys
       case "select"     => Jq.Select(argument())
       case "test"       => Jq.Test(argument())
       case "startswith" => Jq.StartsWith(argument())

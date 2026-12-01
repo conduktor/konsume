@@ -38,6 +38,7 @@ object Interpreter:
     case Jq.Select(cond) => eval(cond, input, env)(c => if Runtime.truthy(c) then k(input))
     case Jq.Empty        => ()
     case Jq.Length       => k(Runtime.length(input))
+    case Jq.Keys         => k(Runtime.keys(input))
     case Jq.Test(re)     => eval(re, input, env)(r => k(Runtime.bool(Runtime.test(input, Runtime.compileRegex(r)))))
     case Jq.StartsWith(p) => eval(p, input, env)(s => k(Runtime.bool(Runtime.startsWith(input, s))))
     case Jq.EndsWith(s)   => eval(s, input, env)(x => k(Runtime.bool(Runtime.endsWith(input, x))))

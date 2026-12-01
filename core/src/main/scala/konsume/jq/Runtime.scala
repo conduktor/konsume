@@ -147,6 +147,15 @@ object Runtime:
     else if j.isObject then Json.fromInt(j.asObject.get.size)
     else throw JqError(s"${typeName(j)} has no length")
 
+  /** The keys of an object sorted by code point, or the indexes of an array. */
+  def keys(j: Json): Json =
+    val o = j.asObject
+    if o.isDefined then Json.fromValues(o.get.keys.toVector.sortWith(compareStrings(_, _) < 0).map(Json.fromString))
+    else
+      val a = j.asArray
+      if a.isDefined then Json.fromValues(a.get.indices.map(Json.fromInt))
+      else throw JqError(s"${typeName(j)} has no keys")
+
   def string(j: Json, function: String): String =
     val s = j.asString
     if s.isDefined then s.get

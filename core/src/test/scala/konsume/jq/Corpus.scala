@@ -58,7 +58,10 @@ object Corpus:
     "(.items[] > 1) and (.items[] > 2)",
     // array construction
     "[]", "[.items[]]", "[.items[] | select(. > 1)]", "[.name]", "[.missing]", "[.items[]] | length", "[.tags[]][0]",
-    "[.items[] | [.]]", "[empty]", "[.a.b]", "select([.items[] | select(. > 1)] | length > 1)", "select([.items[]] == [.items[]])", "[.[]]", "[.items[]] | .[1]"
+    "[.items[] | [.]]", "[empty]", "[.a.b]", "select([.items[] | select(. > 1)] | length > 1)", "select([.items[]] == [.items[]])", "[.[]]", "[.items[]] | .[1]",
+    // keys
+    "keys", ".items | keys", ".name | keys", ".missing | keys", "keys | length", "[.[] | keys]", "keys[0]",
+    "select(keys[0] == \"active\")", ".user | keys"
   )
 
   val inputs: List[Json] = List(
@@ -66,6 +69,8 @@ object Corpus:
     """{"name":"jane","age":17,"country":"US","active":false,"items":[],"tags":[],"score":1}""",
     """{"name":"joe","age":30,"country":"FR","items":[5],"tags":["x"]}""",
     """{"name":"émile","age":null,"country":null,"active":null}""",
+    // keys sorted by code point: U+FF5E before U+1F600, the other way round in UTF-16
+    """{"b":1,"a":2,"Z":3,"é":4,"😀":5,"～":6,"aa":7,"":8}""",
     """{"name":"jo","age":"42","country":"j"}""",
     """{"a":{"b":1},"items":"notarray","name":3}""",
     """{}""",

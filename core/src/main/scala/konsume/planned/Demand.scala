@@ -91,7 +91,7 @@ object Demand:
     def apply(p: Jq, in: Option[Path]): List[Use] = p match
       case Jq.Identity | Jq.Literal(_) | Jq.Empty | Jq.RecordValue(_) => Nil
       case Jq.Length                              => in.map(Use(_, Kind.Length)).toList
-      case Jq.Not                                 => in.map(value).toList
+      case Jq.Not | Jq.Keys                       => in.map(value).toList
       case Jq.Field(t, _)                         => if staticPath(p, in).isDefined then Nil else consume(t, in)
       case Jq.Index(t, _)                         => if staticPath(p, in).isDefined then Nil else consume(t, in)
       case Jq.Iterate(t) =>

@@ -70,6 +70,7 @@ enum Jq:
   case Select(cond: Jq)
   case Empty
   case Length
+  case Keys
   case Test(regex: Jq)
   case StartsWith(prefix: Jq)
   case EndsWith(suffix: Jq)
