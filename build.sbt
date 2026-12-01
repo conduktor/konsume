@@ -23,7 +23,15 @@ lazy val core = (project in file("core"))
 lazy val bench = (project in file("bench"))
   .dependsOn(core)
   .enablePlugins(JmhPlugin)
-  .settings(publish / skip := true)
+  .settings(
+    publish / skip := true,
+    // JsonParsersBench only: other JSON parsers, measured against JsonCursor
+    libraryDependencies ++= Seq(
+      "com.fasterxml.jackson.core"             % "jackson-core"        % "2.21.2",
+      "com.github.plokhotnyuk.jsoniter-scala" %% "jsoniter-scala-core" % "2.38.5",
+      "org.simdjson"                           % "simdjson-java"       % "0.4.0"
+    )
+  )
 
 /** A small konsume, built chapter by chapter to understand the real one: see
   * build-your-own/README.md. Depends on nothing.

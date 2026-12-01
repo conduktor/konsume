@@ -17,6 +17,7 @@ added to avoid that fallback on common shapes of programs.
 | [Found by profiling](profiling-fixes.md) | every Avro program, every JSON program | `7efbd03` and after |
 | [Arrays walked element by element](walking-arrays.md) | `.items[] \| select(. > 50)`, `.rs[] \| .b` | `46b7abe` |
 | [Values written from their bytes](encoded-values.md) | `.user` (an object, an array, a map) | |
+| [Tried: other JSON parsers](json-parsers.md) | every JSON program | |
 
 ## How it is measured
 

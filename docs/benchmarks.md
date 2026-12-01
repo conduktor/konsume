@@ -20,6 +20,10 @@ Two numbers per program and format: µs per batch of 10k records, and bytes allo
 Allocations are stable to the byte; times vary by a few % from run to run, and with the machine:
 compare results of the same machine.
 
+`bench/parsers.sh` runs `JsonParsersBench`: `JsonCursor` against other JSON parsers, on small and
+large payloads (see [the trial](optimizations/json-parsers.md)). Its results go to
+`bench/results/parsers/`, apart: `bench/compare.sh` does not mix them with those of `bench/run.sh`.
+
 ## Compare
 
 ```
