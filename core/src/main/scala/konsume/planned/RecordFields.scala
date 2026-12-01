@@ -11,8 +11,12 @@ import konsume.jq.RecordField
   */
 private[planned] object RecordFields:
 
-  /** The values of the fields used, and how to fill their slots: slots from `first` on. */
-  final class Plan(val penv: Map[Path, PVal], val slots: Int, val fill: Frame => Unit)
+  /** The values of the fields used, how to fill their slots (slots from `first` on), and the
+    * walk of `headers_all[]`.
+    */
+  final class Plan(val penv: Map[Path, PVal], val slots: Int, val fill: Frame => Unit, val walks: Map[Path, Walk])
+
+  val HeadersAll: Path = List(Step.Of(RecordField.HeadersAll))
 
   /** @param schemaId
     *   the value of `schema_id` for every record of this program: an Avro program is built for
@@ -22,6 +26,7 @@ private[planned] object RecordFields:
     var next  = first
     def slot(): Int = { next += 1; next - 1 }
     var fills = List.empty[Frame => Unit]
+    var walks = Map.empty[Path, Walk]
     def long(get: Frame => Long): PVal =
       val s = slot()
       fills ::= (f => f.nums(s) = get(f))
@@ -35,10 +40,7 @@ private[planned] object RecordFields:
         case RecordField.Size      => long(_.bytes.length.toLong)
         case RecordField.SchemaId  => PVal.PStatic(schemaId)
         case RecordField.Headers   => null // below
-        case RecordField.HeadersAll =>
-          val s = slot()
-          fills ::= (f => f.refs(s) = konsume.Headers.all(f.record.headers))
-          PVal.PAny(s)
+        case RecordField.HeadersAll => null // below
         case RecordField.Key =>
           val s = slot()
           fills ::= (f => f.refs(s) = key(f.record.key)) // throws DecodeError: the record is skipped
@@ -54,6 +56,10 @@ private[planned] object RecordFields:
           PVal.PChoice(isNull, Vector(PVal.PStatic(Json.Null), PVal.PLong(s)))
         case RecordField.Value     => throw IllegalArgumentException("value is the root of the payload")
       if field == RecordField.Headers then headers(d, () => slot(), fill => fills ::= fill)
+      else if field == RecordField.HeadersAll then
+        val (env, walk) = headersAll(d, () => slot(), fill => fills ::= fill)
+        walks ++= walk.map(HeadersAll -> _)
+        env
       else derived(v, List(Step.Of(field)), d)
     }.toMap
     val all = fills.toArray
@@ -61,7 +67,7 @@ private[planned] object RecordFields:
       var i = 0
       while i < all.length do
         all(i)(f)
-        i += 1)
+        i += 1, walks)
 
   /** The topic as a JSON string, in `refs(json)`, built again only when it changes (`refs(name)`:
     * the topic it was built from): a batch nearly always has one topic.
@@ -91,6 +97,64 @@ private[planned] object RecordFields:
       val s = slot()
       addFill(f => f.refs(s) = konsume.Headers.json(f.record.headers))
       byName ++ derived(PVal.PAny(s), root, d.copy(children = others))
+
+  /** `headers_all`: walked header by header when iterated (`headers_all[]`, `headers_all |
+    * any(...)`), each one's `.key` and `.value` in slots, without the JSON view of all of them;
+    * that view built only when used whole (`headers_all | length`, `headers_all[0]`).
+    */
+  private def headersAll(d: Demand, slot: () => Int, addFill: (Frame => Unit) => Unit): (Map[Path, PVal], Option[Walk]) =
+    val whole = d.copy(children = d.children - Step.Each)
+    val wholeEnv =
+      if !whole.asValue && !whole.length && whole.children.isEmpty then Map.empty
+      else
+        val s = slot()
+        addFill(f => f.refs(s) = konsume.Headers.all(f.record.headers))
+        derived(PVal.PAny(s), HeadersAll, whole)
+    d.children.get(Step.Each) match
+      case None => (wholeEnv, None)
+      case Some(e) =>
+        val at = HeadersAll :+ Step.Each
+        def slotFor(name: String): Int = if e.children.contains(Step.Key(name)) then slot() else -1
+        val (key, value) = (slotFor("key"), slotFor("value"))
+        val others  = e.children -- List(Step.Key("key"), Step.Key("value"))
+        val element = if e.asValue || e.length || others.nonEmpty then slot() else -1
+        val names   = slot() // the frame's cache of header names as JSON strings
+        val env =
+          (if key >= 0 then derived(PVal.PAny(key), at :+ Step.Key("key"), e.children(Step.Key("key"))) else Map.empty) ++
+            (if value >= 0 then derived(PVal.PAny(value), at :+ Step.Key("value"), e.children(Step.Key("value"))) else Map.empty) ++
+            (if element >= 0 then derived(PVal.PAny(element), at, e.copy(children = others)) else Map.empty)
+        (wholeEnv ++ env, Some(HeadersWalk(key, value, element, names, Undecoded(at))))
+
+  /** Walks the headers of the record, for the program: each one's key, value, or whole object in
+    * its slot (-1: not used), then passed to `body`.
+    */
+  private final class HeadersWalk(key: Int, value: Int, element: Int, names: Int, at: Undecoded) extends Walk:
+    def apply(f: Frame, body: Sink): Boolean =
+      val hs = f.record.headers
+      var i  = 0
+      while i < hs.length do
+        val h = hs(i)
+        if key >= 0 then f.refs(key) = name(f, h._1)
+        if value >= 0 then f.refs(value) = konsume.Headers.value(h._2)
+        if element >= 0 then f.refs(element) = Json.obj("key" -> Json.fromString(h._1), "value" -> konsume.Headers.value(h._2))
+        body(f, at)
+        i += 1
+      true
+
+    /** The name as a JSON string, from the frame's cache: names come back from record to record. */
+    private def name(f: Frame, n: String): Json =
+      var cache = f.refs(names).asInstanceOf[java.util.HashMap[String, Json]]
+      if cache == null then
+        cache = java.util.HashMap[String, Json]()
+        f.refs(names) = cache
+      var j = cache.get(n)
+      if j == null then
+        if cache.size >= 1024 then cache.clear() // names that do not come back: kept bounded
+        j = Json.fromString(n)
+        cache.put(n, j)
+      j
+
+    def hold(f: Frame, element: Json): Unit = throw IllegalStateException("internal error: the headers are always walked")
 
   /** The paths used at and below `prefix`: below a field of the record, on its JSON view. */
   private def derived(v: PVal, prefix: Path, d: Demand): Map[Path, PVal] =

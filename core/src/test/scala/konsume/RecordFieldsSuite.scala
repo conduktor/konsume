@@ -34,7 +34,12 @@ class RecordFieldsSuite extends munit.FunSuite:
     """select(headers | keys | any(startswith("tr")))""", """select(headers | has("trace"))""",
     """select(headers | keys | all(. != "bin"))""", """select(headers_all | any(.key == "trace" and .value == "t1"))""",
     """select(headers_all | any(.value != null and (.value | contains("t"))))""", """select(any(headers_all[]; .value == null))""",
-    """select([headers_all[] | .key] | contains(["trace"]))""", """select([headers_all[] | .value] | contains([.name]))"""
+    """select([headers_all[] | .key] | contains(["trace"]))""", """select([headers_all[] | .value] | contains([.name]))""",
+    // headers walked in place: the element whole, another field, the length, walked twice
+    """headers_all[] | select(.key == "trace")""", "headers_all[] | .other", "headers_all[] | .key | length",
+    "[headers_all[] | .value]", "headers_all[] | select(.value == null) | .key", "headers_all[0].key",
+    """headers_all[] | select(any(headers_all[]; .key == "bin")) | .key""", "select(headers_all | length > 1) | [headers_all[] | .key]",
+    "headers_all[] | .value | length", "headers_all[] | keys"
   )
 
   private val docs = List(

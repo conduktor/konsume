@@ -43,7 +43,7 @@ object Planned:
   def build[F <: Frame](program: Jq, penv: Map[Path, PVal], walks: Map[Path, Walk], slots: Int, schemaId: Json,
       key: Any => Json, newFrame: (Int, Int) => F)(read: F => Unit): Fn =
     val fields = RecordFields.plan(Demand.ofRecord(program), slots, schemaId, key)
-    val p      = Program(penv ++ fields.penv, walks)
+    val p      = Program(penv ++ fields.penv, walks ++ fields.walks)
     val run    = p.node(program, Some(Nil), p.emit)
     val regs   = p.registers
     val n      = slots + fields.slots

@@ -102,10 +102,25 @@ With `headers_all`, `[...]`, `keys`, `has`, `contains`, `any`, `all`, the filter
 on every header are jq programs: `select(headers | keys | any(startswith("x-")))`,
 `select(headers_all | any(.key == "trace" and .value == "t-1"))`.
 
-Measured (`20261201-1502-5ac146d-dirty`): `headersAny`, the second one, 1 923 µs on Avro,
-2 740 µs on JSON, 987 B per record: the JSON view of every header is built for each record (an
-object per header, its strings), then `any` runs on it. A fast path walking the record's headers
-in place (names compared as strings, values as bytes) would remove most of it: not done yet.
+First measured (`20261201-1502-5ac146d-dirty`): `headersAny`, the second one, 1 923 µs on Avro,
+2 740 µs on JSON, 987 B per record: the JSON view of every header was built for each record (an
+object per header, with its hash map, its strings), then `any` ran on it.
+
+`headers_all[]` (and `headers_all | any(...)`, whose generator is `.[]` on it) is now walked as an
+array of the payload is: `RecordFields` gives the program a `Walk` over the record's headers, each
+one's `.key` and `.value` in slots, filled only when used; the object `{"key", "value"}` is built
+only when the element is used whole, the JSON view of all the headers only when `headers_all` is.
+Header names, the same from record to record, are turned into JSON strings once, in a cache of
+the frame (bounded to 1 024 names). `Syntax.iteratedOnce` lets `headers_all` be walked (the other
+fields of the record stay iterated on their JSON view).
+
+Tests: 10 programs more (the element whole, another field, a length, the array walked twice).
+Checked to fail with the value's slot filled with the name.
+
+Measured (`bench/compare.sh`, `20261201-1502-5ac146d-dirty` → `20261201-1517-f6b9bc9-dirty`: no
+regression): `headersAny` 716 µs on Avro (-63 %), 1 456 µs on JSON (-47 %), 115 B per record
+instead of 987. What is left is decoding each header's value (a `String`, its `JString`):
+comparing it as bytes, as strings of the payload are, would remove it.
 
 `key` (`select(key | startswith("key-1"))`) allocates 17.7 or 49.7 B per record depending on the
 fork (183 or 326 µs on Avro): the JIT removes two small objects or not, from one run to the next

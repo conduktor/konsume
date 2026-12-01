@@ -48,8 +48,9 @@ private[planned] object Syntax:
       case Jq.Contains(x)      => iterated(x, in)
       case Jq.Any(g, c)        => iterated(g, in) ++ iterated(c, pathOf(g, in, all))
       case Jq.All(g, c)        => iterated(g, in) ++ iterated(c, pathOf(g, in, all))
-    // a field of the record (`headers_all[]`) is not in the payload: iterated on its JSON view
-    iterated(program, Some(Nil)).filter(p => !p.headOption.exists(_.isInstanceOf[Step.Of]))
+    // a field of the record is not in the payload: iterated on its JSON view, but `headers_all[]`,
+    // walked by RecordFields
+    iterated(program, Some(Nil)).filter(p => !p.headOption.exists(_.isInstanceOf[Step.Of]) || p == RecordFields.HeadersAll)
       .groupBy(identity).collect { case (a, uses) if uses.size == 1 => a }.toSet
 
   /** The path of `p` if it is only made of field accesses: then it can be looked up instead of
