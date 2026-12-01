@@ -47,3 +47,28 @@ topic's `Json` wrong.
 within -5 to +10 % (no regression). `recordFields`, `select(partition == 0 and offset >= 5000)`:
 131 µs on Avro (nothing of the payload read), 795 µs on JSON (the payload is still looked through
 for where it ends), 0 B per record.
+
+## Headers
+
+`Record` has headers (`Vector[(String, Array[Byte])]`, empty by default); `headers` is their JSON
+view (`Headers.json`: an object, the last value of a name seen several times, UTF-8 values as
+strings, others in base64, null values null). `headers.name` is looked up alone
+(`Headers.get`, from the last header), the JSON view of all of them built only when the program
+uses it whole (`headers`, `headers | length`, `headers[0]`).
+
+- The value of a header was first decoded by a `CharsetDecoder` (to tell UTF-8 from not): 243 B
+  per record for `select(headers.trace == "t-1")`. Checked with `Utf8.length` (the table of the
+  regex on bytes), then `new String`: 67 B (the `String`, its array, the `JString`).
+- The bench records got two headers each: allocated for each record, between them, they spread
+  the records in memory, and the fastest Avro programs were 10 to 25 % slower, the code unchanged
+  (`20261201-1250-94c9429-dirty-undone`; the same code without headers in the data:
+  `20261201-1258-94c9429-dirty-undone`, no regression). The records now share 4 header vectors.
+- Tests: headers with a name twice, a value not UTF-8, a null value, none; 16 programs. Checked to
+  fail with the first header of a name winning.
+
+Measured (`20261201-1308-94c9429-dirty`, against `20261201-1229-40dad61-dirty`: no regression):
+`select(headers.trace == "t-1")` 346 µs on Avro, 970 µs on JSON, 67 B per record.
+
+The fastest Avro programs (`filter`, `iterate`, `recordFields`) often have their two forks 25 to
+40 % apart, and once 4 times (`filter`: 1 071 and 276 µs): the JIT compiles them differently from
+one run to the next. Read their changes with their error.

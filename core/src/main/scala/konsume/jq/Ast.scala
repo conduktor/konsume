@@ -41,6 +41,10 @@ enum RecordField(val builtin: String):
   case Size      extends RecordField("size")
   /** the id of the writer schema of an Avro value, null for a JSON value */
   case SchemaId  extends RecordField("schema_id")
+  /** an object: the last value of a name seen several times; UTF-8 values as strings, others in
+    * base64
+    */
+  case Headers   extends RecordField("headers")
 
 object RecordField:
   val byBuiltin: Map[String, RecordField] = values.map(f => f.builtin -> f).toMap

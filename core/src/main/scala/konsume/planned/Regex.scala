@@ -37,7 +37,7 @@ private[planned] object RegexOnBytes:
   final val MaxKept = 65536
 
 /** Well-formed UTF-8 (Unicode, table 3-7). */
-private[planned] object Utf8:
+private[konsume] object Utf8:
 
   /** The size of the well-formed sequence at `bytes(i)` (1 to 4, ending before `end`), or -1.
     * The first byte gives the size and the range of the second byte: four ranges are narrower

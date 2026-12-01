@@ -34,8 +34,10 @@ private[planned] object RecordFields:
         case RecordField.Timestamp => long(_.record.timestamp)
         case RecordField.Size      => long(_.bytes.length.toLong)
         case RecordField.SchemaId  => PVal.PStatic(schemaId)
+        case RecordField.Headers   => null // below
         case RecordField.Value     => throw IllegalArgumentException("value is the root of the payload")
-      derived(v, List(Step.Of(field)), d)
+      if field == RecordField.Headers then headers(d, () => slot(), fill => fills ::= fill)
+      else derived(v, List(Step.Of(field)), d)
     }.toMap
     val all = fills.toArray
     Plan(penv, next - first, f =>
@@ -55,6 +57,23 @@ private[planned] object RecordFields:
         f.refs(name) = t
     }
     PVal.PAny(json)
+
+  /** `headers.name`: the value of the last header of that name, looked up alone, without the
+    * JSON view of all of them, built only when used (`headers`, `headers | length`, `headers[0]`).
+    */
+  private def headers(d: Demand, slot: () => Int, addFill: (Frame => Unit) => Unit): Map[Path, PVal] =
+    val root = List(Step.Of(RecordField.Headers))
+    val byName = d.children.toList.collect { case (Step.Key(name), cd) =>
+      val s = slot()
+      addFill(f => f.refs(s) = konsume.Headers.get(f.record.headers, name))
+      derived(PVal.PAny(s), root :+ Step.Key(name), cd)
+    }.flatten.toMap
+    val others = d.children.filter((step, _) => !step.isInstanceOf[Step.Key])
+    if !d.asValue && !d.length && others.isEmpty then byName
+    else
+      val s = slot()
+      addFill(f => f.refs(s) = konsume.Headers.json(f.record.headers))
+      byName ++ derived(PVal.PAny(s), root, d.copy(children = others))
 
   /** The paths used at and below `prefix`: below a field of the record, on its JSON view. */
   private def derived(v: PVal, prefix: Path, d: Demand): Map[Path, PVal] =

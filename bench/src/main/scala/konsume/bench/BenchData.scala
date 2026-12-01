@@ -74,7 +74,13 @@ object BenchData:
     Confluent.frame(SchemaId, out.toByteArray)
 
   def records[V](f: Event => V): Vector[Record[String, V]] =
-    events.zipWithIndex.map((e, i) => Record("topic", 0, i.toLong, 0L, s"key-$i", f(e)))
+    events.zipWithIndex.map((e, i) => Record("topic", 0, i.toLong, 0L, s"key-$i", f(e), headers(i % headers.size)))
+
+  /** Shared by the records: headers allocated for each record, between them, spread the records
+    * in memory, and made the fastest Avro programs 10 to 25 % slower (results kept as -undone).
+    */
+  private val headers: Vector[Vector[(String, Array[Byte])]] =
+    Vector.tabulate(4)(i => Vector("trace" -> s"t-$i".getBytes(UTF_8), "source" -> "bench".getBytes(UTF_8)))
 
   lazy val jsonValues: Vector[Record[String, Json]]        = records(json)
   lazy val jsonBytes: Vector[Record[String, Array[Byte]]]  = records(e => json(e).noSpaces.getBytes(UTF_8))

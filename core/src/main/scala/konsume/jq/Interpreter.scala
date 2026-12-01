@@ -57,7 +57,16 @@ object Interpreter:
   * @param schemaId
   *   the id of the writer schema of an Avro value, null otherwise
   */
-final case class RecordEnv(value: Json, topic: String, partition: Int, offset: Long, timestamp: Long, size: Json, schemaId: Json):
+final case class RecordEnv(
+    value: Json,
+    topic: String,
+    partition: Int,
+    offset: Long,
+    timestamp: Long,
+    size: Json,
+    schemaId: Json,
+    headers: Vector[(String, Array[Byte])] = Vector.empty
+):
   def apply(field: RecordField): Json = field match
     case RecordField.Value     => value
     case _ if topic == null    => throw JqError(s"${field.builtin}: not running on a record")
@@ -67,6 +76,7 @@ final case class RecordEnv(value: Json, topic: String, partition: Int, offset: L
     case RecordField.Timestamp => Json.fromLong(timestamp)
     case RecordField.Size      => size
     case RecordField.SchemaId  => schemaId
+    case RecordField.Headers   => konsume.Headers.json(headers)
 
 object RecordEnv:
   /** A value outside a record: only `value` is defined. */

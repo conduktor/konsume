@@ -34,18 +34,21 @@ Each jq output gives one record (same metadata and key, value = the output): `se
 The fields of the record, as builtins without argument (not in jq): `value` (the record's value,
 wherever it is used: `.` is the value only at the start of the program), `topic`, `partition`,
 `offset`, `timestamp` (milliseconds), `size` (bytes of the value as consumed, a Confluent header
-included), `schema_id` (the writer schema of an Avro value, `null` for JSON). Paths go below them
-as below `.`:
+included), `schema_id` (the writer schema of an Avro value, `null` for JSON), `headers` (an
+object: the last value of a name seen several times; a value as a string when it is UTF-8, in
+base64 otherwise, `null` when null; `Record.headers`). Paths go below them as below `.`:
 
 ```jq
 select(partition == 3 and offset > 1000)
 .items[] | select(. > value.threshold)
 select(schema_id == 12) | .user
+select(headers.traceId == "abc")
 ```
 
 The planned engine reads them from the record into slots, only when the program uses them:
 `select(partition == 3)` reads nothing of an Avro payload; a JSON payload is still looked through
-for where it ends.
+for where it ends. `headers.name` looks up that header alone; the JSON view of all the headers
+is built only when used whole.
 
 Semantics follow jq 1.7 (type order, `null` propagation, errors, order of outputs for operators that
 yield several values); the tests check it against the `jq` binary when it is installed. If the program

@@ -22,7 +22,11 @@ class RecordFieldsSuite extends munit.FunSuite:
     ".items[] | select(. > value.min)", ".items[] | select(. >= partition)", ".items[] | value.name",
     ".items[] | offset", "select(value.min == .min)", "select(value == null)", "value | length",
     "select(partition)", "select(topic == .name)", "select(offset == .min)", "partition.x", "topic[0]",
-    "select(.name == \"b\") | value", "value.items[1]", "select(value.items[0] > 2) | partition"
+    "select(.name == \"b\") | value", "value.items[1]", "select(value.items[0] > 2) | partition",
+    "headers", "headers.trace", "headers.bin", "headers.none", "headers.missing", "headers | length",
+    """select(headers.trace == "t2")""", """select(headers.trace | startswith("t"))""", "select(headers.missing == null) | offset",
+    """select(headers.trace != null and partition == 1)""", "headers.trace | length", "headers[0]", "headers.trace.x",
+    "select(headers.trace == .name)", ".items[] | headers.trace", """select(headers.bin == "/w==")"""
   )
 
   private val docs = List(
@@ -30,9 +34,21 @@ class RecordFieldsSuite extends munit.FunSuite:
     """{"name":"orders","min":5,"items":[5,6,7,8,9,10]}""", """{"name":"c","min":3,"items":[3,1,4,1,5]}"""
   )
 
+  private def b(s: String) = s.getBytes(UTF_8)
+  // none; a name twice (the last wins); a value not UTF-8 (base64), a null one; a name seen again
+  // with a different value
+  private val headers = Vector(
+    Vector.empty,
+    Vector("trace" -> b("t1"), "trace" -> b("t2"), "bin" -> Array(0xff.toByte), "none" -> null),
+    Vector("other" -> b("x"), "trace" -> b("b")),
+    Vector("trace" -> b("é😀"), "bin" -> b("ok"))
+  )
+
   private def records(values: Seq[Array[Byte]]) =
     val topics = Vector("orders", "payments", "orders")
-    values.zipWithIndex.map((v, i) => Record(topics(i % 3), i % 3, i.toLong, 1700000000000L + 100L * i, s"k$i", v)).toVector
+    values.zipWithIndex
+      .map((v, i) => Record(topics(i % 3), i % 3, i.toLong, 1700000000000L + 100L * i, s"k$i", v, headers(i % headers.size)))
+      .toVector
 
   private def check(format: PayloadFormat, batch: Vector[Record[String, Array[Byte]]], schemas: Int => Option[org.apache.avro.Schema]): Unit =
     programs.foreach { program =>
@@ -63,6 +79,13 @@ class RecordFieldsSuite extends munit.FunSuite:
     val batch = records(docs.map(avro(7, _)) ++ docs.map(avro(9, _)))
     assertEquals(batch.map(r => Confluent.schemaId(r.value)).distinct, Vector(7, 9))
     check(PayloadFormat.Avro, batch, Map(7 -> schema, 9 -> schema).get)
+  }
+
+  test("headers: JSON view") {
+    assertEquals(Headers.json(headers(1)).noSpaces, """{"trace":"t2","bin":"/w==","none":null}""")
+    assertEquals(Headers.get(headers(1), "trace"), Json.fromString("t2"))
+    assertEquals(Headers.get(headers(1), "nope"), Json.Null)
+    assertEquals(Headers.json(Vector.empty).noSpaces, "{}")
   }
 
   test("a value alone has no record fields") {

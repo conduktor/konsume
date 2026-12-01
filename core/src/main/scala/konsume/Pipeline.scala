@@ -99,7 +99,7 @@ object Pipeline:
           try decoder.decode(r.value)
           catch case _: DecodeError => null
         if decoded != null then
-          val env = RecordEnv(decoded, r.topic, r.partition, r.offset, r.timestamp, Json.fromInt(r.value.length), schemaId(r.value))
+          val env = RecordEnv(decoded, r.topic, r.partition, r.offset, r.timestamp, Json.fromInt(r.value.length), schemaId(r.value), r.headers)
           try Interpreter.eval(program, decoded, env)(v => out += (if v eq decoded then r else r.copy(value = v.noSpaces.getBytes(UTF_8))))
           catch case _: JqError => () // the record is skipped, outputs already emitted are kept
       }
@@ -146,7 +146,7 @@ object Pipeline:
   def interpreted[K](program: Jq): Pipeline[K, Json, K, Json] = batch =>
     val out = ArrayBuffer.empty[Record[K, Json]]
     batch.foreach { record =>
-      val env = RecordEnv(record.value, record.topic, record.partition, record.offset, record.timestamp, Json.Null, Json.Null)
+      val env = RecordEnv(record.value, record.topic, record.partition, record.offset, record.timestamp, Json.Null, Json.Null, record.headers)
       try Interpreter.eval(program, record.value, env)(v => out += (if v eq record.value then record else record.copy(value = v)))
       catch case _: JqError => ()
     }
