@@ -19,6 +19,7 @@ added to avoid that fallback on common shapes of programs.
 | [Values written from their bytes](encoded-values.md) | `.user` (an object, an array, a map) | |
 | [Tried: other JSON parsers](json-parsers.md) | every JSON program | |
 | [Fields of the record](record-fields.md) | `select(partition == 3)`, `value.min` | |
+| [The comma and objects, first measured](comma-and-objects.md) | `x == ("a", "b")`, `{name, age: .user.age}` | |
 
 ## How it is measured
 
